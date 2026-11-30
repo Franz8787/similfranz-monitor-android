@@ -36,7 +36,7 @@ Tutti i pezzi in un colpo d'occhio: [tavola dei pezzi](img/pezzi/tavola_pezzi.jp
 
 | | pezzo | file | materiale |
 |---|---|---|---|
-| <img src="img/pezzi/cornice.jpg" width="160" alt="cornice"> | 1 · cornice | [`tab_cornice_v5.stl`](stl/tab_cornice_v5.stl) | PLA scuro |
+| <img src="img/pezzi/cornice.jpg" width="160" alt="cornice"> | 1 · cornice | [`tab_cornice_v7.stl`](stl/tab_cornice_v7.stl) | PLA scuro |
 | <img src="img/pezzi/scocca.jpg" width="160" alt="scocca"> | 2 · scocca | [`tab_scocca_v4.stl`](stl/tab_scocca_v4.stl) | PLA chiaro, 8 inserti a caldo |
 | <img src="img/pezzi/maniglia.jpg" width="160" alt="maniglia"> | 3 · maniglia | [`tab_maniglia_v4.stl`](stl/tab_maniglia_v4.stl) | PLA scuro |
 | <img src="img/pezzi/sportello.jpg" width="160" alt="sportello"> | 4 · sportello | [`tab_sportello_v3.stl`](stl/tab_sportello_v3.stl) | PLA chiaro |
@@ -44,8 +44,35 @@ Tutti i pezzi in un colpo d'occhio: [tavola dei pezzi](img/pezzi/tavola_pezzi.jp
 | <img src="img/pezzi/coperchio_borsa.jpg" width="160" alt="coperchio della borsa"> | 6 · coperchio della borsa | [`tab_coperchio_borsa_v3.stl`](stl/tab_coperchio_borsa_v3.stl) | TPU 95A |
 | <img src="img/pezzi/borsa_PLA.jpg" width="160" alt="borsa rigida"> | 7 · borsa rigida (facoltativa, al posto della 5) | [`tab_borsa_PLA_v2.stl`](stl/modulo_borsa_PLA/tab_borsa_PLA_v2.stl) | PLA |
 | <img src="img/pezzi/coperchio_PLA.jpg" width="160" alt="coperchio rigido"> | 8 · coperchio rigido (facoltativo, al posto del 6) | [`tab_coperchio_PLA_v2.stl`](stl/modulo_borsa_PLA/tab_coperchio_PLA_v2.stl) | PLA |
+| <img src="img/pezzi/contorni_tasti.jpg" width="160" alt="contorni colorati dei tre tasti"> | 9 · contorni dei tasti (accensione, carica, scarica) | [`tab_contorno_accensione_v3.stl`](stl/tab_contorno_accensione_v3.stl), [`tab_contorno_carica_v3.stl`](stl/tab_contorno_carica_v3.stl), [`tab_contorno_scarica_v3.stl`](stl/tab_contorno_scarica_v3.stl) | PLA colorato (blu, giallo, rosso), ugello 0,2 mm |
+| <img src="img/pezzi/targhetta.jpg" width="160" alt="targhetta similFranz MONITOR"> | 10 · targhetta «similFranz / MONITOR» | [`tab_targhetta_v1.stl`](stl/tab_targhetta_v1.stl) | PLA chiaro, ugello 0,2 mm |
 
 Gli STL sono già orientati per la stampa.
+
+**Cornice v7.** Gli scassi dei tre tasti sono più larghi verso il bordo destro (14,6 mm invece di 8,6), così il pollice
+entra meglio. Sulla faccia ci sono quattro incassi: tre per i contorni colorati dei tasti e uno, sul mento, per la
+targhetta, che prende il posto della scritta incisa delle versioni precedenti. Contorni e targhetta sono spessi 0,6 mm, si
+incollano negli incassi e restano a filo. Come stamparli: [MONTAGGIO.md](MONTAGGIO.md#stampa-piatto-da-256-mm-provata-su-una-bambu-lab-a1-stl-già-orientati).
+
+### Hai una Bambu Lab® A1? Ecco i progetti per Bambu Studio™
+
+Due progetti già pronti: li apri in Bambu Studio™, scegli il filamento e stampi. Dentro ci sono orientamento, strati
+e supporti già impostati.
+
+| progetto | che cosa contiene | ugello | impostazioni già dentro |
+|---|---|---|---|
+| [`cornice_v7_PLA_ugello06.3mf`](bambu-studio/cornice_v7_PLA_ugello06.3mf) | cornice v7, a faccia in giù | 0,6 mm | PLA, primo strato 0,3 mm e poi strati da 0,2 mm, supporti dipinti solo sul fondo dei 4 incassi |
+| [`contorni_targhetta_PLA_ugello02.3mf`](bambu-studio/contorni_targhetta_PLA_ugello02.3mf) | i tre contorni dei tasti e la targhetta, faccia a vista sul piatto | 0,2 mm | PLA, strati da 0,1 mm, senza supporti e senza brim |
+
+- **Colori.** Nel secondo progetto i quattro pezzi hanno lo stesso filamento: assegna a ciascuno il suo colore, oppure
+  stampali uno alla volta cambiando bobina.
+- **Altri pezzi.** Scocca, maniglia, sportello e borsa si stampano dagli STL qui sopra, con le indicazioni di
+  [MONTAGGIO.md](MONTAGGIO.md).
+- **Altre stampanti.** Usa gli STL: sono già orientati. I progetti `.3mf` servono solo a risparmiare tempo a chi ha
+  questa stampante.
+
+Controlla sempre l'anteprima dello slicer prima di stampare: filamento, piatto e taratura della tua stampante possono
+chiedere qualche ritocco.
 
 **Tasca posteriore a due vani (prototipo stampato).** Un vano stretto per la busta delle piastre e una tasca con
 sportello a cerniera per i cavi, sugli stessi fori della borsa. È stampata e montata (foto sopra), ora in prova
@@ -57,7 +84,7 @@ d'uso: [tasca_due_vani/](tasca_due_vani/).
 - **Montaggio passo per passo, orientamento e tempi di stampa**: [MONTAGGIO.md](MONTAGGIO.md) (con l'esploso e
   un'immagine per ogni passo).
 - **Videotutorial**: [▶ Guarda il videotutorial di montaggio](https://franz8787.github.io/similfranz-monitor-android/#montaggio) sulla pagina del progetto (un minuto e
-  mezzo, 7 passi). Il file è [docs/video/montaggio.mp4](../docs/video/montaggio.mp4): GitHub non mostra in anteprima i
+  mezzo, 7 passi). Il file è [docs/video/montaggio.mp4](../docs/video/montaggio.mp4): GitHub® non mostra in anteprima i
   video di queste dimensioni, va scaricato.
 
   [![Guarda il videotutorial di montaggio](img/montaggio_video_poster.jpg)](https://franz8787.github.io/similfranz-monitor-android/#montaggio)
@@ -68,5 +95,6 @@ d'uso: [tasca_due_vani/](tasca_due_vani/).
 Le posizioni di tasti, fotocamera e prese vengono dalla scheda tecnica del produttore (±0,5 mm): prima di stampare tutto
 conviene una prova della sola cornice.
 
-Licenza: CC BY-NC 4.0 ([LICENSE](LICENSE)). Galaxy® e Samsung® sono marchi registrati di Samsung Electronics Co., Ltd.
+Modelli 3D © 2026 Francesco Palmisano, licenza CC BY-NC 4.0 ([LICENSE](LICENSE)). Galaxy® e Samsung® sono marchi registrati di Samsung Electronics Co., Ltd.
+Bambu Lab® e Bambu Studio™ sono marchi di Shenzhen Tuozhu Technology Co., Ltd.; GitHub® è un marchio registrato di GitHub, Inc.
 Progetto indipendente, non affiliato.

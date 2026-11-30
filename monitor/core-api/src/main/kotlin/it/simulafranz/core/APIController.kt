@@ -165,6 +165,11 @@ class APIController(
     // su Android le app si aggiornano installando l'APK nuovo
     var appVersion: String? = null
 
+    // ANDROID (dispositivi 29/11): stato del TABLET su cui gira il monitor, per la striscia «Dispositivi» del controller:
+    // {battery: 0…100, charging: Bool, volume: 0…100 (volume multimediale del tablet)}. Non c'entra con la batteria SIMULATA
+    // del dispositivo (malfunzionamenti). null = non disponibile (il campo "tablet" della risposta resta null).
+    var tabletInfo: (() -> Map<String, Any?>?)? = null
+
     // ANDROID (sala 22/11): fotocamera frontale e microfono del monitor in diretta per il controller che comanda (vedi SFLiveCam
     // nell'app). kind = "video" | "audio" | "status"; allowed() dice, durante il flusso, se chi guarda comanda ancora.
     // null = funzione assente (404). Niente viene salvato.
@@ -213,7 +218,8 @@ class APIController(
             "controller" to control.infoFor(cid),
             "scenario" to (if (sc != null) sc.runInfo() else mapOf<String, Any?>("active" to false)),
             "log_next" to (if (log != null) log.nextIndex() else 0),
-            "log_session" to (if (log != null) log.currentSession() else 0)))
+            "log_session" to (if (log != null) log.currentSession() else 0),
+            "tablet" to (try { tabletInfo?.invoke() } catch (e: Exception) { null })))
     }
 
     // MARK: - Un solo controller alla volta

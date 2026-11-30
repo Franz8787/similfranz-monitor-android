@@ -671,7 +671,10 @@ class MonitorViewController(val state: SimulationState, val sound: SoundEngine, 
         var beat = -1.0
         // il bip parte con un piccolo anticipo pari alla latenza dell'audio, così si sente quando il QRS compare sullo schermo
         val kAudioLead = 0.04
-        if (s.ecgConnected && s.ecgOrganized) {
+        // ANDROID (fix 30/11): nei monitor-defibrillatori le sole piastre danno già traccia, FC e allarmi (derivazione PIASTRE,
+        // vedi AlarmManager): mancava solo il bip del QRS, che partiva soltanto con elettrodi o saturimetro
+        val ecgSrc = (s.ecgConnected || (s.padsConnected && SLPadsEcgLayout(s.layout))) && s.ecgOrganized
+        if (ecgSrc) {
             beat = engine.lastBeatAtOrBefore(now + kAudioLead)
         } else if (s.spo2Displayable) {
             // ANDROID (sincronia polso 22/11): arrivo del polso al dito = piede dell'onda pleth dello stesso battito (PEP + transito
@@ -684,7 +687,7 @@ class MonitorViewController(val state: SimulationState, val sound: SoundEngine, 
             hrHeart.alpha = 1.0f
             if (s.qrsBeepEnabled && now - beat < 0.2) {
                 val f = if (s.spo2Displayable) SoundEngine.beepFrequencyForSpO2(s.monSpo2) else 660.0
-                sound.beepWithFrequency(f, (s.ecgConnected && s.ecgOrganized))
+                sound.beepWithFrequency(f, ecgSrc)
             }
         } else if (now - lastBeepBeat > 0.15) {
             hrHeart.alpha = 0.15f

@@ -16,6 +16,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.SupplicantState
 import android.net.wifi.WifiConfiguration
 import android.net.wifi.WifiManager
 import android.net.wifi.p2p.WifiP2pManager
@@ -31,6 +32,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import java.util.concurrent.Executors
+
+// ANDROID (segnale 29/11): tacche del segnale Wi-Fi a 2,4 GHz (canale da 20 MHz), calcolate dalla sensibilità tipica dei ricevitori
+// 802.11n: −64 dBm è il minimo per la velocità più alta (MCS7), −82 dBm per la più bassa (MCS0); sotto circa −80 le
+// ritrasmissioni si moltiplicano e i comandi (tempo massimo 3 s) cominciano a tardare. Con 3 dB di margine:
+//   4 tacche  ≥ −55 dBm  ottimo: margine largo anche col tablet coperto da una persona
+//   3 tacche  ≥ −67 dBm  buono: tutto regolare, compresa la «Sala» in video (circa 1,6 Mbit/s)
+//   2 tacche  ≥ −75 dBm  al limite: i comandi passano, il video può andare a scatti; non allontanarsi oltre
+//   1 tacca   <  −75 dBm  debole: ritardi e possibili cadute; avvicinarsi
+// Soglie calcolate, non ancora confrontate con una prova di portata nella sala vera.
+fun SFSignalBars(dbm: Int): Int = if (dbm == 0) 0 else if (dbm >= -55) 4 else if (dbm >= -67) 3 else if (dbm >= -75) 2 else 1
 
 const val SFLinkIdle = 0
 const val SFLinkConnecting = 1
@@ -53,7 +64,7 @@ class SFLinkMonitor {
     var level: Int = 0           // segnale della sua rete in dBm (0 = sconosciuto): più alto = più vicino
     internal var seenAt = 0.0
     /** tacche del segnale 0…4 (0 = sconosciuto) */
-    val bars: Int get() = if (level == 0) 0 else if (level >= -50) 4 else if (level >= -62) 3 else if (level >= -74) 2 else 1
+    val bars: Int get() = SFSignalBars(level)
 }
 
 class SFLink(private val ctx: Context, displayName: String, private val prefs: SFPrefs) {
@@ -142,12 +153,28 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
             if (m == null) { m = SFLinkMonitor(); m.code = code; found.add(m); SFLog.log(String.format(Locale.US, "monitor trovato: \"%s\" (%s, v%s)", txt["name"] ?: "?", txt["id"] ?: "", txt["ver"] ?: "")) }
             m.name = txt["name"] ?: dev.deviceName ?: code
             m.deviceId = txt["id"] ?: ""; m.version = txt["ver"] ?: ""
+            val oldSsid = m.ssid
             m.ssid = txt["s"] ?: ""; m.pass = txt["p"] ?: ""
             m.port = txt["port"]?.toIntOrNull() ?: 8080
             m.busy = txt["busy"] ?: ""
             m.seenAt = CACurrentMediaTime()
             readLevels()
             remember(m)
+            // ANDROID (collegamento 29/11): la rete Wi-Fi Direct del monitor cambia nome quando il monitor la ricrea (riavvio del
+            // tablet: DIRECT-vt… → DIRECT-lV… → DIRECT-E4… in tre giorni). Se ci si sta collegando proprio a quel monitor con le
+            // credenziali ricordate, si passa subito alla rete nuova (prima: 25 s a vuoto per tentativo, anche più di un minuto).
+            val t = target
+            if (t != null && state == SFLinkConnecting && t.code == code && m.ssid.isNotEmpty() && (t.ssid != m.ssid || t.pass != m.pass || (oldSsid.isNotEmpty() && oldSsid != m.ssid))) {
+                val was = if (t.ssid != m.ssid) t.ssid else oldSsid
+                SFLog.log(String.format(Locale.US, "la rete di \"%s\" ha cambiato nome (%s → %s): entro in quella nuova", m.name, was, m.ssid))
+                if (was.isNotEmpty() && was != m.ssid) forgetNet(was)
+                t.ssid = m.ssid; t.pass = m.pass; t.port = m.port; t.name = m.name; connectedName = m.name
+                joinStarted = CACurrentMediaTime(); lastRefresh = joinStarted
+                join(t)
+            }
+            // ANDROID (ricollegamento 30/11): annuncio sentito = il monitor è di nuovo acceso con la sua rete (nome invariato):
+            // si rientra subito, senza aspettare la prossima scansione del sistema
+            else if (t != null && state == SFLinkConnecting && t.code == code && m.ssid.isNotEmpty()) rejoin(t, 3.0)
             changed()
         })
     }
@@ -167,7 +194,10 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         if (found.size != before) changed()
         // ANDROID (audit 21/11): niente ricerca anche mentre ci si COLLEGA (prima solo da collegati): la ricerca Wi-Fi Direct fa
         // saltare la radio fra i canali e rallenta proprio l'ingresso nella rete del monitor durante un ricollegamento
-        if (state != SFLinkIdle) return
+        // ANDROID (elenco dei monitor 30/11): da collegati il conto «nessun monitor da 2 minuti» si azzera. Prima restava quello
+        // dell'avvio (elenco vuoto al primo giro, poi collegamento con le credenziali ricordate): dopo «Scollega e scegli un altro
+        // monitor» la ricerca partiva già rallentata, una al minuto, e l'elenco restava vuoto per oltre un minuto.
+        if (state != SFLinkIdle) { emptySince = 0.0; idleTicks = 0; return }
         // ANDROID (audit 21/11, ANALISI_ESPERTO B9): nessun monitor da 2 minuti: una ricerca al minuto invece che ogni 12 s
         if (found.isEmpty()) { if (emptySince == 0.0) emptySince = now } else emptySince = 0.0
         if (emptySince > 0 && now - emptySince > 120 && (idleTicks++ % 5) != 0) return
@@ -180,6 +210,28 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
                 override fun onFailure(reason: Int) { addRequest() }
             })
         } catch (e: SecurityException) { lastError = "manca il permesso di posizione (serve ad Android per Wi-Fi Direct)"; changed() }
+    }
+    // ANDROID (collegamento 29/11): durante il collegamento, se dopo 6 s non si è ancora nella rete del monitor (la rete con
+    // quel nome forse non esiste più), una ricerca ogni 10 s per rileggere le credenziali. Non rallenta nulla: non si è in nessuna rete.
+    private var lastRefresh = 0.0
+    private fun refreshWhileJoining() {
+        val now = CACurrentMediaTime()
+        if (now - joinStarted < 6 || now - lastRefresh < 10) return
+        lastRefresh = now
+        diag("la rete del monitor non si trova: rileggo l'annuncio del monitor")
+        val p = p2p ?: return; val ch = channel ?: return
+        try {
+            p.clearServiceRequests(ch, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() { addRequest() }
+                override fun onFailure(reason: Int) { addRequest() }
+            })
+        } catch (e: SecurityException) {}
+    }
+    // toglie dal tablet una rete del monitor che non esiste più (le reti salvate dall'app si possono togliere dall'app)
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private fun forgetNet(ssid: String) {
+        try { val q = "\"" + ssid + "\""; for (c in wifi.configuredNetworks ?: emptyList()) if (c.SSID == q) wifi.removeNetwork(c.networkId) } catch (e: Exception) {}
     }
     private fun addRequest() {
         val p = p2p ?: return; val ch = channel ?: return
@@ -241,7 +293,7 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         SFLog.log(String.format(Locale.US, "collegamento a \"%s\" (rete %s)", monitor.name, monitor.ssid))
         join(monitor)
         changed()
-        joinStarted = CACurrentMediaTime()
+        joinStarted = CACurrentMediaTime(); lastRefresh = 0.0
         joinTimer?.invalidate()
         joinTimer = NSTimer.scheduledTimerWithTimeInterval(0.5, true) { checkJoin() }
     }
@@ -249,6 +301,7 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
     private fun join(m: SFLinkMonitor) {
+        lastJoinAt = CACurrentMediaTime()
         if (!wifi.isWifiEnabled) try { wifi.setWifiEnabled(true) } catch (e: Exception) {}
         val q = "\"" + m.ssid + "\""
         val cur = wifi.connectionInfo
@@ -263,6 +316,26 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         if (id < 0) { SFLog.log("rete del monitor non aggiunta"); return }
         wifi.enableNetwork(id, true)
         wifi.reconnect()
+    }
+
+    // ANDROID (ricollegamento 30/11): mentre ci si collega e non si è ancora nella rete del monitor, l'ingresso si richiede di
+    // nuovo ogni 8 s (e subito quando si sente l'annuncio del monitor). Prima si chiedeva UNA volta sola per tentativo (25 s): se in
+    // quel momento la rete non c'era ancora (app del monitor appena riavviata) il tablet rientrava solo alla scansione successiva
+    // del sistema (ogni 20 s e oltre) o al tentativo dopo: «Ricollegamento…» per più di 30 s con il monitor già pronto.
+    // Mai durante un'associazione già in corso (la si farebbe ripartire da capo).
+    private var lastJoinAt = 0.0
+    @Suppress("DEPRECATION")
+    private fun rejoin(m: SFLinkMonitor, minGap: Double) {
+        if (CACurrentMediaTime() - lastJoinAt < minGap) return
+        val ci = try { wifi.connectionInfo } catch (e: Exception) { null }
+        when (ci?.supplicantState) {
+            SupplicantState.AUTHENTICATING, SupplicantState.ASSOCIATING, SupplicantState.ASSOCIATED,
+            SupplicantState.FOUR_WAY_HANDSHAKE, SupplicantState.GROUP_HANDSHAKE -> return
+            SupplicantState.COMPLETED -> if (ci.ssid == "\"" + m.ssid + "\"") return      // già dentro: manca solo l'indirizzo
+            else -> {}
+        }
+        SFLog.log("non ancora nella rete del monitor: richiedo di nuovo l'ingresso")
+        join(m)
     }
 
     private fun gateway(): String? {
@@ -295,6 +368,8 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         val el = CACurrentMediaTime() - joinStarted
         if (gw == null || net == null) {
             diag("in attesa della rete del monitor (gateway=$gw, rete=${net != null})")
+            refreshWhileJoining()
+            rejoin(m, 8.0)          // ANDROID (ricollegamento 30/11)
             setPhase(if (el < 8) "1 di 2 · Entro nella rete del monitor…" else "1 di 2 · La rete del monitor non risponde: il monitor è acceso e vicino?")
             return
         }
@@ -322,9 +397,19 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
 
     fun disconnect() {
         val m = target
+        // ANDROID (elenco dei monitor 30/11): il monitor appena lasciato è acceso (ci si parlava fino a un attimo fa) ma l'ultimo
+        // annuncio sentito è di prima del collegamento: senza questo il giro successivo lo toglieva dall'elenco come «non più
+        // visto da 45 s» e l'elenco tornava vuoto. Resta in elenco mentre la ricerca, che riparte subito (prima: fino a 12 s
+        // dopo), lo ritrova.
+        if (m != null && state == SFLinkConnected && m.code.isNotEmpty()) {
+            val f = found.firstOrNull { it.code == m.code } ?: m.also { found.add(it) }      // collegato con le credenziali ricordate, mai sentito
+            f.seenAt = CACurrentMediaTime()
+        }
         dropSession(null)
         // il controller lascia la rete del monitor (scollegato a mano: non ci si deve ricollegare da soli)
         if (m != null) leave(m)
+        emptySince = 0.0; idleTicks = 0
+        Uk.after(1.0) { if (running && state == SFLinkIdle) tick() }
     }
     @Suppress("DEPRECATION")
     private fun leave(m: SFLinkMonitor) {
@@ -393,6 +478,23 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         } catch (e: Exception) { SFLog.log("sala: flusso non aperto: $e"); null }
     }
     fun liveSession(): Int = if (state == SFLinkConnected) session else -1
+
+    /** ANDROID (segnale 29/11): forza del collegamento col monitor in dBm (0 = non collegati o sconosciuta); il sistema la aggiorna ogni pochi secondi */
+    @Suppress("DEPRECATION")
+    fun signal(): Int {
+        if (state != SFLinkConnected) return 0
+        val r = try { wifi.connectionInfo?.rssi ?: 0 } catch (e: Exception) { 0 }
+        return if (r >= 0 || r <= -120) 0 else r
+    }
+    /** tacche 0…4 (0 = sconosciuto). Il valore è la media mobile delle ultime letture: il segnale oscilla di qualche dB da una
+     *  lettura all'altra e senza media le tacche lampeggerebbero sul confine fra due livelli. */
+    private var sigAvg = 0.0
+    fun signalBars(): Int {
+        val l = signal()
+        if (l == 0) { sigAvg = 0.0; return 0 }
+        sigAvg = if (sigAvg == 0.0) l.toDouble() else sigAvg * 0.6 + l * 0.4
+        return SFSignalBars(Math.round(sigAvg).toInt())
+    }
 
     private fun http(net: Network, h: String, port: Int, method: String, path: String, headers: Map<String, String>?, body: Map<String, Any?>?): Pair<Int, Map<String, Any?>?> {
         var c: HttpURLConnection? = null

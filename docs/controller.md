@@ -40,8 +40,11 @@ esempio un secondo Samsung® Galaxy® Tab Active2). Per il giorno del corso, pas
 4. Il collegamento è **diretto, tablet con tablet** (Wi-Fi Direct®): non serve nessuna rete, basta il Wi-Fi® acceso su
    entrambi. Durante «Collegamento a …» puoi toccare **Annulla**.
 5. **Ricollegamento**: il controller ricorda il monitor e le volte successive si ricollega da solo. Per cambiare monitor
-   scegli «Scegli un altro monitor» (o «Scollega e scegli un altro monitor» dal menu del timer).
+   scegli «Scegli un altro monitor» (o «Scollega e scegli un altro monitor» dal menu del tasto del monitor, in basso a
+   destra: vedi §2).
 6. Puoi **rinominare** questo controller (nome che compare sul monitor, con un codice che non cambia).
+7. **Schermo**: collegato a un monitor, lo schermo del controller resta sempre acceso. Se da 10 minuti non sei collegato
+   a nessun monitor e nessuno tocca lo schermo, lo schermo è libero di spegnersi con il tempo impostato sul tablet.
 
 ## 2. La schermata
 
@@ -55,7 +58,19 @@ Se il valore esce dai limiti compare «FUORI LIMITI». **Tocca una tessera** per
 
 ### Colonna sinistra
 
-**Stati**, **Scenario**, **Registro**, **Storia Sim**, più il tempo e i comandi del timer (vedi sotto).
+In cima la **scheda dei dispositivi**, sotto le schede **Stati**, **Scenario**, **Registro**, **Storia Sim**.
+
+La scheda dei dispositivi ha quattro colonne:
+
+| Colonna | Che cosa leggi |
+|---|---|
+| **CONTROLLER** | La batteria di questo tablet, in percentuale. In carica compare un fulmine dentro la pila. |
+| **MONITOR** | La batteria del tablet monitor (la comunica il monitor). |
+| **VOLUME** | Il volume del tablet monitor, in percentuale; **Muto** se è a zero (o se è a zero il volume generale dei suoni). Un tocco sulla colonna apre «Allarmi, audio, movimenti» (§7); un secondo tocco torna al pannello di prima. |
+| **SEGNALE** | Quattro tacche con la forza del collegamento: *Ottimo*, *Buono*, *Limite*, *Debole*; *Lento* se le risposte del monitor tardano. Tacche spente = non collegati. |
+
+Il controller ti avvisa, una volta sola, se la batteria del monitor scende sotto il 20 % («mettilo in carica») e se il
+volume del tablet monitor è a zero («allarmi e bip non si sentono»).
 
 ### Pannello centrale
 
@@ -64,27 +79,40 @@ tasti − e +. Per il ritmo trovi i gruppi **Sinusali e sopraventricolari** (Sin
 sinusale, Fibrillazione atriale, TV con polso) e **Ventricolari e arresto** (Fibrillazione ventricolare, TV senza
 polso, Asistolia, PEA). **Insorgenza**: *Realistica* (con preludio fisiologico) o *Di colpo*; **Subito ora** salta il
 preludio. Per la FV scegli l'ampiezza (*Grossolana*, *Fine*, *Automatica*): sotto 0,1 mV il DAE non consiglia la scarica.
-**Morfologia ECG** apre l'elenco delle alterazioni (ST, blocchi di branca, blocchi AV, scappamento, altre).
+**Morfologia ECG** apre l'elenco delle alterazioni (ST, blocchi di branca, blocchi AV, scappamento, altre). Ogni voce ha
+una **miniatura**: la derivazione in cui l'alterazione si riconosce (una o due, con la sigla) oppure, per i blocchi AV,
+una striscia di ritmo. Sono disegni schematici per scegliere a colpo d'occhio: non sono la traccia che compare sul monitor.
 
 ### Colonna destra
 
 | Riquadro | Contenuto |
 |---|---|
-| **SONDE SUL PAZIENTE** | **Elettrodi**, **Placche**, **SpO₂**, **Bracciale**, **Arteria**, **Capno**, **Temp**. «Tocca una sonda per attaccarla o staccarla»; ogni tessera dice «● attaccata» o «○ staccata». Per staccare tocca di nuovo entro 3 secondi. Un monitor mostra solo ciò che è collegato. |
-| **RIANIMAZIONE** | **Avvia la RCP** (poi «● RCP IN CORSO»), **Ventila**. |
+Dall'alto:
+
+| Riquadro | Contenuto |
+|---|---|
+| **Accendi il dispositivo** | Accendi il dispositivo al posto dei partecipanti. Serve un secondo tocco di conferma («Tocca di nuovo per accendere»); poi il tasto dice «Dispositivo acceso». |
+| **SONDE SUL PAZIENTE** | **Elettrodi**, **Placche**, **SpO₂**, **Bracciale**, **Arteria**, **Capno**, **Temp**. «Tocca una sonda per attaccarla o staccarla»; ogni tessera dice «● attaccata» o «○ staccata». A scenario avviato, per staccare tocca di nuovo entro 3 secondi. Un monitor mostra solo ciò che è collegato. |
 | **AZIONI RAPIDE** | **NIBP** (fa partire la misura), **Silenzia** (silenzia gli allarmi), **Tocco** (un operatore tocca il paziente per 3 secondi: artefatto). |
-| **DISPOSITIVO DEL PARTECIPANTE** | **Accendi il dispositivo**: lo accendi al posto dei partecipanti. |
-| **Layout del monitor** | Elenco dei layout (ICU, extraH, DAE e i Personalizzati) con la miniatura; il layout in uso ha «● In uso». |
-| **Sala** | Immagine e audio dal monitor, in diretta (vedi §12). |
-| **Allarmi, audio, movimenti** | Vedi §7. |
+| **RIANIMAZIONE** | **Avvia la RCP** (poi «● RCP IN CORSO»), **Ventila**. |
+
+Layout, «Allarmi, audio, movimenti», Trend e Sala si usano più di rado: sono nel menu del tasto del monitor, nella barra
+in basso.
 
 ### Barra in basso
 
 - Il **tempo dello scenario**, con **Avvia** (poi **Pausa** e **Riprendi**). Prima di «Avvia» non si registra niente e il
-  piano di debriefing non si apre. Toccando il tempo si apre il menu del timer: **Azzera il timer**, **Azzera lo scenario
-  e spegni il monitor…** (con conferma), «Scegli un altro monitor».
+  piano di debriefing non si apre. Toccando il tempo si apre il menu del timer: **Azzera il timer** e **Azzera lo scenario
+  e spegni il monitor…** (con conferma).
 - **FINE SCENARIO** (con conferma).
 - **APPLICA LE MODIFICHE**: **Subito** o **Prepara** (§3).
+- A destra il **tasto del monitor**, verde, con il nome del monitor collegato e i tre puntini **⋯**. Apre un menu con:
+  - **Layout: … · cambia**: l'elenco dei layout (ICU, extraH, DAE e i Personalizzati) con la miniatura; il layout in uso
+    ha «● In uso»;
+  - **Allarmi, audio, movimenti** (§7);
+  - **Trend dei parametri** (§7, funzioni avanzate);
+  - **Sala: video e audio dal monitor** (§12);
+  - **Scollega e scegli un altro monitor**.
 
 ## 3. Subito, Prepara e le durate
 
@@ -174,7 +202,8 @@ elettrica** (modo del dispositivo: *Monitoraggio*, *DAE*, *Manuale*, *Pacer*) e 
 
 ## 7. Allarmi, audio, movimenti
 
-**Allarmi, audio, movimenti** (colonna destra) raccoglie:
+**Allarmi, audio, movimenti** si apre dal menu del tasto del monitor (barra in basso, a destra) oppure con un tocco sulla
+colonna **VOLUME** della scheda dei dispositivi. Raccoglie:
 
 - **Audio del monitor**, in cima: **Volume generale** dei suoni del simulatore, **Volume del tablet monitor** (il volume
   di sistema del tablet), **Bip a ogni battito**. Servono a regolare il monitor **a distanza**: se ti accorgi a scenario
@@ -292,7 +321,7 @@ Ogni simulazione salvata è anche un **PDF** nella cartella **Documenti › Stor
 **Sala** mostra l'immagine della **fotocamera frontale** e l'audio del **microfono** del monitor, in diretta, per chi
 conduce da un'altra stanza.
 
-- Tocca **Sala**: «Sala in diretta». **Audio spento** all'inizio: tocca **Audio** per ascoltare e regola il **Volume**.
+- Dal menu del tasto del monitor (barra in basso, a destra) scegli **Sala: video e audio dal monitor**: «Sala in diretta». **Audio spento** all'inizio: tocca **Audio** per ascoltare e regola il **Volume**.
   **Qualità: normale / bassa** riduce il flusso se la rete è debole; **Riprova** se il video non parte; **Chiudi la sala**.
 - Arriva **solo a chi ha il comando**. Con un'altra regia al comando la Sala non è disponibile.
 - È **solo una diretta**: nulla viene registrato né salvato. Sul monitor compare sempre **«● IN DIRETTA»**.

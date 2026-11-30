@@ -38,7 +38,7 @@ annotano nel registro (vedi §8).
    come in reparto.
 2. Sul monitor apri il menu **☰ → Informazioni e collegamenti**: leggi il **PIN**.
 3. Accendi il **controller** e apri *similFranz Controller*: il monitor compare nell'elenco. Toccalo e scrivi il PIN.
-   Il collegamento è **diretto, tablet con tablet** (Wi-Fi Direct®): nessuna rete, nessun internet. Tieni il Wi-Fi acceso
+   Il collegamento è **diretto, tablet con tablet** (Wi-Fi Direct®): nessuna rete, nessun internet. Tieni il Wi-Fi® acceso
    su entrambi.
 4. Il controller ricorda il monitor: le volte successive si ricollega da solo.
 
@@ -64,13 +64,14 @@ Cambiare layout non cambia il paziente: ritmo e parametri restano quelli.
 - **In alto, le tessere** con i valori veri del paziente: ritmo e FC, pressione, SpO₂, FR ed EtCO₂, temperatura e
   refill, terapia elettrica. Sotto ogni valore leggi che cosa vede chi è al monitor (per esempio «senza ECG» se gli
   elettrodi non sono collegati). **Tocca una tessera per regolarla.**
-- **A sinistra**: Stati e scenari, Registro, Storia Sim.
+- **A sinistra**: in cima la scheda dei dispositivi (batteria del controller e del monitor, volume del tablet monitor,
+  segnale del collegamento), sotto Stati e scenari, Registro, Storia Sim.
 - **Al centro**: il pannello del parametro scelto, con i valori rapidi, il cursore e i tasti − e +.
-- **A destra**: le **sonde sul paziente**, la **rianimazione** (Avvia la RCP, Ventila), le **azioni rapide** (NIBP,
-  Silenzia, Tocco), il **dispositivo del partecipante** (Accendi il dispositivo), Layout, **Sala** e «Allarmi, audio,
-  movimenti».
-- **In basso**: il tempo dello scenario con **Avvia**, **FINE SCENARIO** e la barra **APPLICA LE MODIFICHE** con
-  **Subito** e **Prepara**.
+- **A destra**, dall'alto: **Accendi il dispositivo** (lo accendi al posto dei partecipanti), le **sonde sul paziente**,
+  le **azioni rapide** (NIBP, Silenzia, Tocco) e la **rianimazione** (Avvia la RCP, Ventila).
+- **In basso**: il tempo dello scenario con **Avvia**, **FINE SCENARIO**, la barra **APPLICA LE MODIFICHE** con
+  **Subito** e **Prepara** e, a destra, il tasto verde con il nome del monitor e i tre puntini **⋯**: apre il menu con
+  Layout, «Allarmi, audio, movimenti», Trend, **Sala** e «Scollega e scegli un altro monitor».
 
 ### Subito o Prepara
 
@@ -120,11 +121,13 @@ defibrillatore e finiscono nel registro.
 ### Allarmi
 
 Gli allarmi suonano sul monitor con la loro priorità. **Silenzia** dal controller li silenzia come farebbe un
-partecipante. Limiti, ritardi, volume e movimenti del paziente (artefatti) sono in «Allarmi, audio, movimenti».
+partecipante. Limiti, ritardi, volume e movimenti del paziente (artefatti) sono in «Allarmi, audio, movimenti» (menu del
+tasto del monitor, in basso a destra).
 
 ## 7. La Sala: audio e video in diretta
 
-Se conduci da un'altra stanza, tocca **Sala** sul controller o nella regia web del computer: vedi e senti la sala
+Se conduci da un'altra stanza, apri la **Sala** (sul controller dal menu del tasto del monitor, in basso a destra; nella
+regia web del computer dal tasto **Sala**): vedi e senti la sala
 dalla fotocamera frontale e dal microfono del monitor. Arriva solo alla regia che ha il comando. È **solo una diretta**: nulla viene registrato o salvato. Finché la Sala è aperta, sul monitor compare sempre
 **«● IN DIRETTA»**.
 
@@ -164,7 +167,8 @@ altre vedono «Comanda …: da qui osservi e annoti nel registro» e possono scr
   spegne dall'icona «Blocca schermo» (si riaccende con Home) e per uscire alla Home servono tre pressioni, così i
   partecipanti non escono per sbaglio. Vedi [Tasti fisici del tablet e schermo](monitor.md#tasti-fisici-del-tablet-e-schermo).
 - **Volume dimenticato?** Se a scenario avviato il monitor è troppo forte o troppo piano, non entrare in sala: sul
-  controller apri «Allarmi, audio, movimenti» e regola, in cima, **Volume generale** o **Volume del tablet monitor**.
+  controller tocca la colonna **VOLUME** della scheda dei dispositivi (in alto a sinistra): si apre «Allarmi, audio,
+  movimenti» e regoli, in cima, **Volume generale** o **Volume del tablet monitor**.
 - **Schermo.** Disattiva la luminosità automatica del monitor: il guscio copre il sensore di luce.
 - **Non perdere la testa sui comandi.** Il dettaglio non è l'obiettivo: tieni lo sguardo sul gruppo e lascia che il
   registro faccia il suo lavoro.

@@ -4,7 +4,7 @@
 
 Fa parte dell'**ecosistema similFranz**: tutti gli strumenti sulla [pagina similFranz](https://franz8787.github.io/similfranz/).
 
-**Due tablet Android diventano un monitor-defibrillatore da simulazione e la sua cabina di regia.**
+**Due tablet Android™ diventano un monitor-defibrillatore da simulazione e la sua cabina di regia.**
 Pensato per un Samsung® Galaxy® Tab Active2, gira su tablet Android™ 8 o successivi. Open source, per formatori,
 istruttori e facilitatori di simulazione sanitaria. Nessun abbonamento, nessun account, nessun costo ricorrente.
 
@@ -35,6 +35,11 @@ Pagina del progetto: https://franz8787.github.io/similfranz-monitor-android/
 - **In mano è un defibrillatore, non un tablet.** I tasti fisici del tablet diventano **ACCENSIONE**, **CARICA** e
   **SCARICA**, su tutti i layout. A ogni scarica senti il «cia-clack» dei relè e una **vibrazione**; nel pacing, una vibrazione lieve a
   ogni impulso. Per uscire alla Home servono tre pressioni: nessuno esce per sbaglio dalla simulazione.
+- **Carica e scarica con gli occhi sulla scena.** Chi defibrilla guarda il paziente e la squadra, non il dispositivo:
+  dichiara la carica, controlla che nessuno tocchi, e il dito trova il tasto al tatto. Su un vetro liscio per premere
+  bisogna guardare lo schermo, e i simulatori di monitor che conosciamo, sia quelli venduti come dispositivo sia le
+  app per tablet, si comandano solo a sfioramento. Qui il tasto si sente sotto il dito, e i partecipanti allenano il gesto com'è nella
+  realtà, sicurezza della scena compresa. Vedi [perché tasti veri](docs/monitor.md#perché-tasti-veri).
 - **Modello fisiologico** che lega ritmo, circolo e respiro: l'EtCO₂ segue la RCP, la pletismografia la perfusione, il
   ROSC ha il suo picco. Semplificato e orientato alla plausibilità clinica dei segnali.
 
@@ -48,13 +53,18 @@ Pagina del progetto: https://franz8787.github.io/similfranz-monitor-android/
 - **Volume del monitor a distanza.** Se in sala il monitor è troppo forte o troppo piano, lo regoli dal controller senza
   entrare nello scenario: volume dei suoni del simulatore e volume di sistema del tablet. Il controller **vibra a ogni
   scarica** e a ogni impulso di pacing erogati sul monitor.
+- **Scheda dei dispositivi**: batteria del controller e del tablet monitor, volume del tablet monitor e forza del
+  collegamento, sempre in vista; il controller avvisa se la batteria del monitor è bassa o il suo volume è a zero.
+- **Morfologia ECG con le miniature**: le alterazioni (ST, blocchi di branca, blocchi AV e altre) si scelgono a colpo
+  d'occhio da un disegno schematico.
+- Layout, allarmi e audio, trend e Sala in un solo menu, dal tasto del monitor in basso a destra.
 - Più regie sullo stesso monitor: ne comanda una alla volta, le altre osservano e annotano.
 
 ### Monitor e controller insieme
 Ogni tocco sul controller cambia il monitor in tempo reale, gradualmente o di colpo, come cambierebbe il paziente.
 Guardalo nel [video](docs/img/insieme_video.mp4): dal primo collegamento al debriefing, con le due viste affiancate.
 
-**Videotutorial (circa 8 minuti e mezzo).** Dieci capitoli con controller e monitor affiancati, dal primo collegamento
+**Videotutorial (circa 9 minuti e mezzo).** Dieci capitoli con controller e monitor affiancati, dal primo collegamento
 al debriefing e ai tasti fisici del tablet nel guscio, con le pause «prova tu»: **[guardalo sulla pagina del progetto](https://franz8787.github.io/similfranz-monitor-android/#videotutorial)**.
 
 [![Videotutorial: i due tablet](docs/video/videotutorial_poster.jpg)](https://franz8787.github.io/similfranz-monitor-android/#videotutorial)
@@ -63,7 +73,7 @@ GitHub® non mostra in anteprima i video di queste dimensioni: il file è [docs/
 
 ### La sala in diretta (audio e video)
 Fotocamera frontale e microfono del monitor arrivano **in diretta** sul controller e nella regia web del computer
-(tasto **Sala**), a chi ha il comando: puoi condurre da un'altra stanza. Solo diretta, **nulla viene registrato**; finché è aperta il monitor mostra sempre «● IN DIRETTA».
+(voce **Sala**), a chi ha il comando: puoi condurre da un'altra stanza. Solo diretta, **nulla viene registrato**; finché è aperta il monitor mostra sempre «● IN DIRETTA».
 Va usata con il consenso dei partecipanti (GDPR).
 
 ### La regia web

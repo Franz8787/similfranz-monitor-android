@@ -19,11 +19,27 @@ import java.net.URLDecoder
 import java.util.Locale
 
 private const val kLocationRequest = 72
+private var kScreenIdleMs = 10 * 60 * 1000L   // ANDROID (consumi 29/11)
 
 class MainActivity : Activity() {
     private lateinit var model: CtlModel
     private lateinit var vc: CtlViewController
     private var started = false
+    // ANDROID (consumi 29/11, scelta dell'utente): lo schermo restava acceso PER SEMPRE anche sulla schermata di ricerca, senza nessun
+    // monitor collegato. Ora, se da 10 minuti non si è collegati a un monitor e nessuno tocca lo schermo, lo schermo è libero
+    // di spegnersi con il tempo impostato sul tablet (e l'app si sospende: ricerca ferma). Collegati a un monitor resta sempre acceso.
+    private var lastBusyAt = android.os.SystemClock.elapsedRealtime()
+    private var screenTimer: NSTimer? = null
+    private var screenFree = false
+    private fun screenCheck() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (model.link.state == SFLinkConnected) lastBusyAt = now
+        val free = now - lastBusyAt >= kScreenIdleMs
+        if (free == screenFree) return
+        screenFree = free
+        if (free) { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); SFLog.log("consumi: nessun monitor collegato da 10 minuti, lo schermo può spegnersi") }
+        else { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); SFLog.log("consumi: lo schermo resta di nuovo acceso") }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +87,7 @@ class MainActivity : Activity() {
     // ANDROID (pannello RCP 22/11): istante vero dell'ultimo dito appoggiato (ev.eventTime, sulla scala di CACurrentMediaTime):
     // «Batti il tempo» misura gli intervalli fra i tocchi da qui, non dal momento (a volte ritardato) in cui l'evento arriva alla vista
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) { lastBusyAt = android.os.SystemClock.elapsedRealtime(); if (screenFree) screenCheck() }
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN)
             CtlTouchDownAt = CACurrentMediaTime() - (android.os.SystemClock.uptimeMillis() - ev.eventTime) / 1000.0
         return super.dispatchTouchEvent(ev)
@@ -86,7 +103,12 @@ class MainActivity : Activity() {
     }
 
     // applicationDidBecomeActive / applicationDidEnterBackground
-    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); started = true; model.start() }
+    override fun onResume() {
+        super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); started = true; model.start()
+        screenFree = false; lastBusyAt = android.os.SystemClock.elapsedRealtime()      // ANDROID (consumi 29/11)
+        screenTimer?.invalidate(); screenTimer = NSTimer.scheduledTimerWithTimeInterval(30.0, true) { screenCheck() }
+    }
+    override fun onPause() { screenTimer?.invalidate(); screenTimer = null; super.onPause() }
     // ANDROID (fix analisi 22/11, BUG-05): se a coprire la regia è il visore/cartella di Storia Sim (attività nostra) il controller NON
     // si sospende (prima: comando rilasciato sul monitor, collegamento chiuso, ri-autorizzazione fantasma). Si sospende quando il
     // visore se ne va senza tornare alla regia (tasto Home, schermo spento): viewerGone.
@@ -112,6 +134,8 @@ class MainActivity : Activity() {
             if (r >= 0) q[kv.substring(0, r)] = try { URLDecoder.decode(kv.substring(r + 1), "UTF-8") } catch (e: Exception) { "" }
         }
         val host = u.host ?: return
+        // ANDROID (consumi 29/11): solo per le prove, attesa accorciata: simulafranz-controller://consumi?schermo=60 (secondi)
+        if (host == "consumi") { q["schermo"]?.toLongOrNull()?.let { kScreenIdleMs = it * 1000 }; SFLog.log("consumi di prova: schermo " + kScreenIdleMs / 1000 + " s"); return }
         if (host.isNotEmpty()) Uk.after(0.2) { vc.debug(host, q) }
     }
 }

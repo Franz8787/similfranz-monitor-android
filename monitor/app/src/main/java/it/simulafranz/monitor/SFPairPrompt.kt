@@ -20,7 +20,8 @@ class SFPairPrompt(frame: CGRect, controllerName: String, code: String, compact:
             layer.cornerRadius = 12.0; layer.borderWidth = 1.5; layer.borderColor = UIColor.colorWithRed(0.25, 0.55, 1.0)
             val l = UILabel(CGRectMake(16, 0, W - 16 - 300, H)); l.numberOfLines = 2; l.textColor = UIColor.whiteColor
             l.font = UIFont.systemFontOfSize(15); l.adjustsFontSizeToFitWidth = true; l.minimumScaleFactor = 0.7
-            l.text = "Il controller «$controllerName» chiede di comandare questo monitor (codice $code)"
+            // ANDROID (PatientMode 27/11): a chiedere può essere similFranz PatientMode (i partecipanti che si allenano da soli), non la regia
+            l.text = if (controllerName.contains("PatientMode")) "«$controllerName» chiede di collegarsi a questo monitor in PatientMode (codice $code)" else "Il controller «$controllerName» chiede di comandare questo monitor (codice $code)"
             addSubview(l)
             addSubview(button(CGRectMake(W - 290, 10, 130, 44), "Rifiuta", UIColor.colorWithWhite(0.25), 18.0) { finish(false) })
             addSubview(button(CGRectMake(W - 150, 10, 140, 44), "Associa", UIColor.colorWithRed(0.13, 0.70, 0.30), 18.0) { finish(true) })
@@ -42,10 +43,11 @@ class SFPairPrompt(frame: CGRect, controllerName: String, code: String, compact:
             card.addSubview(l); return l
         }
         label(CGRectMake(24, 26, W - 48, 34), "Associare questo monitor?", 28.0, true, UIColor.whiteColor)
-        label(CGRectMake(24, 74, W - 48, 26), "Il controller", 17.0, false, UIColor.colorWithWhite(0.75))
+        val pm = controllerName.contains("PatientMode")      // ANDROID (PatientMode 27/11)
+        label(CGRectMake(24, 74, W - 48, 26), if (pm) "L'app dei partecipanti" else "Il controller", 17.0, false, UIColor.colorWithWhite(0.75))
         val n = label(CGRectMake(24, 102, W - 48, 40), controllerName, 30.0, true, UIColor.colorWithRed(0.40, 0.75, 1.0))
         n.numberOfLines = 1; n.adjustsFontSizeToFitWidth = true; n.minimumScaleFactor = 0.5
-        label(CGRectMake(24, 146, W - 48, 44), "chiede di comandare questo monitor (codice $code).", 17.0, false, UIColor.colorWithWhite(0.75))
+        label(CGRectMake(24, 146, W - 48, 44), (if (pm) "chiede di collegarsi a questo monitor in PatientMode (codice $code)." else "chiede di comandare questo monitor (codice $code)."), 17.0, false, UIColor.colorWithWhite(0.75))
         val no = button(CGRectMake(40, 222, 220, 72), "Rifiuta", UIColor.colorWithWhite(0.25)) { finish(false) }
         val yes = button(CGRectMake(W - 40 - 260, 222, 260, 72), "Associa", UIColor.colorWithRed(0.13, 0.70, 0.30)) { finish(true) }
         card.addSubview(no); card.addSubview(yes)

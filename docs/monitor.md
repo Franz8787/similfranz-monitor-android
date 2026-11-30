@@ -82,6 +82,33 @@ attimo (circa mezzo secondo), il tempo di capire se stai facendo le tre pression
 stesse regole dei tasti a schermo: a dispositivo spento non fanno nulla, e senza piastre o
 senza cavo la carica viene rifiutata con il suono di errore. Fuori dal monitor i tre tasti tornano quelli di Android.
 
+#### Perché tasti veri
+
+La scarica è il momento più pericoloso per la squadra. Per questo, nella realtà, chi defibrilla non guarda il
+dispositivo: dichiara la carica, guarda il paziente e i colleghi, controlla che nessuno tocchi il paziente o la
+barella e che l'ossigeno sia lontano, avvisa e solo allora scarica. Il dito sta già sul tasto, e lo riconosce al tatto.
+
+Su un vetro liscio questo gesto non si può allenare. I simulatori di monitor che conosciamo, sia quelli venduti come
+dispositivo sia le app per tablet, si comandano solo a sfioramento. Un tasto disegnato non si sente: per premerlo bisogna guardare
+lo schermo, proprio nell'istante in cui lo sguardo dovrebbe essere sulla scena. Chi si esercita così impara una
+sequenza diversa da quella che gli servirà, e rischia di portarsela sul campo.
+
+Con i tasti fisici la sequenza è quella vera:
+
+1. **Carica.** Il dito trova il tasto al centro, lo preme e sente lo scatto; il suono della carica sale. Durante la
+   carica le compressioni possono continuare, come previsto dal protocollo che usate.
+2. **Controllo della scena.** Con il dito appoggiato sul tasto in basso, chi defibrilla alza lo sguardo: paziente,
+   squadra, ossigeno. Avvisa ad alta voce.
+3. **Scarica.** Preme senza guardare. Lo scatto dei relè e la vibrazione confermano, in mano e all'orecchio, che la
+   scarica è partita: lui lo sa senza tornare allo schermo, la squadra lo sente e riprende le compressioni.
+
+Per chi conduce la simulazione questo vuol dire poter **osservare e discutere nel debriefing** comportamenti che su
+uno schermo a sfioramento restano nascosti: dove guarda chi defibrilla, se avvisa prima di scaricare, quanto dura la
+pausa delle compressioni attorno alla scarica. Cariche, scariche e interruzioni della RCP finiscono da sole nel registro.
+
+È un simulatore, non un defibrillatore: non eroga energia. Serve ad allenare il gesto e il lavoro di squadra, non
+sostituisce l'addestramento sul dispositivo in uso nel tuo servizio.
+
 - **Si sente e si sente in mano.** A ogni scarica il monitor fa il «cia-clack» dei relè e una vibrazione decisa; durante
   il pacing dà una vibrazione lieve e breve a ogni impulso erogato. Le stesse vibrazioni arrivano sul controller: chi
   conduce se ne accorge senza guardare lo schermo. Serve un tablet con il motore di vibrazione.
@@ -273,6 +300,12 @@ iniziali (o gli ultimi ricevuti).
   appena torna a portata (vedi la guida del [controller](controller.md)).
 - Il primo controller che si collega con il PIN prende il comando; un secondo può solo osservare e annotare finché non
   prende il comando a sua volta.
+- **Schermo.** Durante una simulazione, o con una regia collegata, lo schermo resta sempre acceso. Con il dispositivo
+  simulato spento, se per 30 minuti non arriva nessuna richiesta dalla regia e nessuno tocca lo schermo o i tasti, lo
+  schermo è libero di spegnersi con il tempo impostato sul tablet. Si riaccende con il tasto Home.
+- **Riposo.** Se l'app non è a schermo (schermo spento, oppure sei tornato alla Home) e per 10 minuti nessuna regia la
+  chiama, il monitor va a riposo per non scaricare la batteria: chiude il collegamento diretto Wi-Fi Direct e la
+  simulazione resta ferma. Per riprendere riporta l'app a schermo: il controller la ritrova da solo.
 
 ## Vedi anche
 

@@ -10,13 +10,22 @@ prima di stamparli. È pensata per formatori, istruttori e facilitatori di simul
 
 | pezzo | file | materiale | come si fissa |
 |---|---|---|---|
-| cornice | `tab_cornice_v5.stl` | PLA | 4 viti M3 svasate dal davanti negli inserti della scocca |
+| cornice | `tab_cornice_v7.stl` | PLA | 4 viti M3 svasate dal davanti negli inserti della scocca |
 | scocca | `tab_scocca_v4.stl` | PLA | 4 + 4 inserti a caldo M3×5×5 (colonne della cornice, sotto le gambe della maniglia) |
 | maniglia | `tab_maniglia_v4.stl` | PLA | incassata nel cielo della scocca, 2 viti M3x12 per gamba negli inserti |
 | sportello | `tab_sportello_v3.stl` | PLA | cerniera con fil di ferro Ø1, 2+2 magneti |
 | borsa posteriore | `tab_borsa_posteriore_v3.stl` | TPU | 4 viti M3x12 con **dadi** (nel TPU gli inserti non tengono) |
 | coperchio borsa | `tab_coperchio_borsa_v3.stl` | TPU | a scatto |
 | borsa rigida (facoltativa) | `modulo_borsa_PLA/*_v2.stl` | PLA | 4 viti M3x12 negli inserti a caldo |
+| contorni dei tasti e targhetta | `tab_contorno_…_v3.stl` (3), `tab_targhetta_v1.stl` | PLA | incollati negli incassi della cornice |
+
+> **Cornice v7 (30/11/2026).** La cornice v7 ha gli scassi dei tasti più larghi e 4 incassi per contorni e targhetta. Con
+> la v7 sono stati rifatti: montabilità, viti e inserti, giochi, accessi, stampabilità e controllo delle facce (§3–§6 e
+> le figure «Montabilità» e «Viste»). I risultati sono uguali a quelli della v5, tranne gli sbalzi piatti della cornice
+> (§6). Contorni e targhetta, montati, non si compenetrano con la cornice né con il tablet (0,000 mm³).
+> Pesi, statica e prove sulla pedana (§1–§2, [`risultati.json`](risultati.json)) sono ancora quelli calcolati con la
+> cornice v5: la v7 ha 1,5 cm³ di plastica in meno (circa 2 g) e, rifatto il calcolo, l'unico numero che cambia è il
+> ribaltamento all'indietro a borsa vuota, da 36,0° a 35,9°.
 
 **Come sono state fatte.** Ogni pezzo è stato caricato dal suo STL e rimesso nella posizione di montaggio, in Blender.
 Prima di tutto ogni STL è stato confrontato con il modello di progetto: lo scostamento è **0,000 mm per tutti gli 8
@@ -38,7 +47,7 @@ file**. Poi le misure (fori, inserti, giochi, pareti) sono state prese direttame
 | labbro cornice → scocca | **gioco 0,30 mm, nessun contatto** |
 | gamba della maniglia nello scasso | **nessun contatto, entra dritta**; gioco 0,24–0,72 mm (vedi sotto) |
 | stabilità (piano a 10°, metodo IEC 60601-1) | **stabile** in tutte le direzioni, borsa vuota e piena |
-| controllo delle facce degli 8 STL | **tutti OK** (chiusi, nessuna autointersezione) |
+| controllo delle facce dei 12 STL | **tutti OK** (chiusi, nessuna autointersezione) |
 
 **Da sapere** (niente di bloccante):
 
@@ -175,7 +184,7 @@ Gli STL sono già orientati per la stampa e tutti entrano in un piatto da 256 mm
 
 | pezzo | ingombro mm | sbalzi piatti cm² | note |
 |---|---|---|---|
-| cornice v5 | 234 × 158 × 16 | 1,9 | a faccia in giù |
+| cornice v7 | 234 × 158 × 16 | 12,4 | a faccia in giù; gli sbalzi sono il fondo dei 4 incassi (con la v5 erano 1,9): supporti dipinti solo lì, vedi [MONTAGGIO.md](../MONTAGGIO.md) |
 | scocca v4 | 234 × 169 × 86 | 23,0 | sul dorso; supporti sotto la battuta dello sportello |
 | maniglia v4 | 179 × 37 × 24 | 0,7 | faccia anteriore sul piatto |
 | sportello v3 | 92 × 58 × 6 | 0,5 | faccia esterna giù |
@@ -183,12 +192,14 @@ Gli STL sono già orientati per la stampa e tutti entrano in un piatto da 256 mm
 | coperchio TPU v3 | 190 × 46 × 10 | 3,8 | capovolto |
 | borsa PLA v2 | 190 × 59 × 72 | 0,9 | in piedi |
 | coperchio PLA v2 | 190 × 40 × 7 | 0,4 | capovolto |
+| contorni dei tasti v3 | 23,5 × 22,3 × 1,2 | – | faccia a vista sul piatto, ugello 0,2 mm |
+| targhetta v1 | 46 × 12,5 × 0,6 | – | faccia a vista sul piatto, ugello 0,2 mm |
 
-**Controllo delle facce** (mesh) di tutti gli 8 STL, rifatto sul set finale:
+**Controllo delle facce** (mesh) di tutti i 12 STL (cornice v7, contorni e targhetta controllati il 30/11/2026):
 
 | file | triangoli | volume cm³ | spigoli aperti / >2 facce | verso incoerente | facce doppie o sovrapposte | autointersezioni | normali verso l'interno | isole | schegge* | esito |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `tab_cornice_v5.stl` | 11148 | 114,95 | 0 / 0 | 0 | 0 | 0 | 0/800 | 1 | 227 | **OK** |
+| `tab_cornice_v7.stl` | 6188 | 113,35 | 0 / 0 | 0 | 0 | 0 | 0/800 | 1 | 110 | **OK** |
 | `tab_scocca_v4.stl` | 8978 | 231,97 | 0 / 0 | 0 | 0 | 0 | 0/800 | 1 | 171 | **OK** |
 | `tab_maniglia_v4.stl` | 2084 | 81,7 | 0 / 0 | 0 | 0 | 0 | 0/800 | 1 | 39 | **OK** |
 | `tab_sportello_v3.stl` | 590 | 13,52 | 0 / 0 | 0 | 0 | 0 | 0/590 | 1 | 17 | **OK** |
@@ -196,9 +207,13 @@ Gli STL sono già orientati per la stampa e tutti entrano in un piatto da 256 mm
 | `tab_coperchio_borsa_v3.stl` | 810 | 34,45 | 0 / 0 | 0 | 0 | 0 | 0/800 | 1 | 2 | **OK** |
 | `tab_borsa_PLA_v2.stl` | 5992 | 113,57 | 0 / 0 | 0 | 0 | 0 | 0/800 | 1 | 47 | **OK** |
 | `tab_coperchio_PLA_v2.stl` | 858 | 26,2 | 0 / 0 | 0 | 0 | 0 | 0/800 | 1 | 6 | **OK** |
+| `tab_contorno_accensione_v3.stl` | 1718 | 0,16 | 0 / 0 | 0 | 0 | 0 | 0/800 | 1 | 0 | **OK** |
+| `tab_contorno_carica_v3.stl` | 2078 | 0,15 | 0 / 0 | 0 | 0 | 0 | 0/800 | 1 | 0 | **OK** |
+| `tab_contorno_scarica_v3.stl` | 1228 | 0,16 | 0 / 0 | 0 | 0 | 0 | 0/800 | 1 | 0 | **OK** |
+| `tab_targhetta_v1.stl` | 18842 | 0,28 | 0 / 0 | 0 | 0 | 0 | 0/800 | 1 | 198 | **OK** |
 
-\* "schegge": triangoli molto stretti (soprattutto nella scritta incisa e attorno ai fori). Lo slicer li gestisce senza
-problemi. Tutti gli 8 file sono chiusi, con un solo pezzo per file e volume positivo.
+\* "schegge": triangoli molto stretti (soprattutto nelle lettere della targhetta e attorno ai fori). Lo slicer li gestisce senza
+problemi. Tutti i 12 file sono chiusi, con un solo pezzo per file e volume positivo.
 
 ---
 Galaxy® e Samsung® sono marchi registrati di Samsung Electronics Co., Ltd. Progetto indipendente, non affiliato.

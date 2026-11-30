@@ -156,7 +156,7 @@ class CtlEcgPanel(val v: UIView, val W: Double, val now: () -> CtlMorph, val eff
             }
             y += 56
         }
-        y = group(y, "ALTRE ALTERAZIONI (anche più di una)", "extra", ECG_EXTRA, 2)
+        y = group(y, "ALTRE ALTERAZIONI (anche più di una)", "extra", ECG_EXTRA, 3)
         val wl = CtlLabel(CGRectMake(0, y, W, 34), "", 12.0, false, CTL_INK2); wl.numberOfLines = 2; wl.adjustsFontSizeToFitWidth = true; wl.minimumScaleFactor = 0.8
         v.addSubview(wl); whyL = wl; y += 38
         if (showInterp) {
@@ -191,10 +191,15 @@ class CtlEcgPanel(val v: UIView, val W: Double, val now: () -> CtlMorph, val eff
     private fun group(y0: Double, title: String, f: String, list: List<Pair<String, String>>, cols: Int): Double {
         var y = y0
         val t = CtlLabel(CGRectMake(0, y, W, 16), title, 11.0, true, CTL_INK2); t.adjustsFontSizeToFitWidth = true; t.minimumScaleFactor = 0.8; v.addSubview(t); y += 20
-        val bw = (W - (cols - 1) * 8) / cols; val bh = 52.0
+        // ANDROID (figurine 30/11): ogni voce ha la sua miniatura (derivazione tipica o striscia di ritmo): tasti alti 88 con il nome sotto
+        val bw = (W - (cols - 1) * 8) / cols; val th = 40.0; val bh = 88.0
         for ((i, o) in list.withIndex()) {
             val b = CtlButton.buttonWithTitle(o.second, CtlButtonQuiet, null, CGRectMake((i % cols) * (bw + 8), y + (i / cols) * (bh + 6), bw, bh), null)
-            b.titleLabel.font = UIFont.boldSystemFontOfSize(14); b.accessibilityIdentifier = "ecg.$f.${o.first}"
+            b.titleLabel.font = UIFont.boldSystemFontOfSize(13); b.accessibilityIdentifier = "ecg.$f.${o.first}"
+            CtlEcgThumb(f, o.first, bw - 10, th)?.let { sp ->
+                val iv = b.setThumb(sp.image, th)
+                for ((name, fx) in sp.labels) { val l = CtlLabel(CGRectMake(fx * (bw - 10), 1, 30, 12), name, 9.0, true, UIColor.colorWithWhite(1, 0.55)); iv?.addSubview(l) }
+            }
             b.onTap = { tapped(f, o.first, b) }
             v.addSubview(b); opt.add(Triple(f, o.first, b)); buttons.add(b)
         }

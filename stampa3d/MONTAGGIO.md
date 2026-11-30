@@ -2,8 +2,9 @@
 
 [![Guarda il videotutorial di montaggio](img/montaggio_video_poster.jpg)](https://franz8787.github.io/similfranz-monitor-android/#montaggio)
 
-**▶ [Guarda il videotutorial di montaggio](https://franz8787.github.io/similfranz-monitor-android/#montaggio)**: i 7 passi in un minuto e mezzo, con la viteria di ogni passo.
-Su GitHub il collegamento apre la pagina del file: se il video non parte, scaricalo con «Download raw file».
+**▶ [Guarda il videotutorial di montaggio](https://franz8787.github.io/similfranz-monitor-android/#montaggio)**: i primi 7 passi in un minuto e mezzo, con la viteria di ogni passo.
+Nel video i contorni dei tasti e la targhetta sono già incollati sulla cornice: è il passo 8 di questa guida, e puoi farlo prima o dopo il resto.
+Su GitHub® il collegamento apre la pagina del file: se il video non parte, scaricalo con «Download raw file».
 
 ![Esploso del guscio: i numeri sono i passi di montaggio](img/esploso.jpg)
 
@@ -23,6 +24,7 @@ aggiunge è **arancione** e la freccia indica dove va. Le foto dei singoli pezzi
 | Fil di ferro Ø1 mm | 1 pezzo da ~18 cm | perno della cerniera dello sportello (si taglia a filo) |
 | Feltrino adesivo 1 mm | 9 | sulle "dita" della scocca (tengono fermo il tablet) |
 | Piedino adesivo Ø10 × 2,5 (paracolpi) | 4 | 2 nelle sedi sotto la cornice (davanti) + 2 sotto la scocca (dietro): il guscio poggia solo su questi |
+| Colla cianoacrilica (o biadesivo sottile) | qualche goccia | contorni dei tasti e targhetta, negli incassi della cornice |
 
 **Attrezzi**: saldatore con punta per inserti M3 (~220 °C), cacciavite o chiave a brugola a L, pinza tronchese per il
 filo, colla cianoacrilica.
@@ -79,15 +81,35 @@ gira tutto e avvita 4 viti M3x18 svasate dal davanti. Attacca i 4 piedini adesiv
 
 ![Passo 7: coperchio della borsa a scatto](img/montaggio/passo_7.jpg)
 
-## Stampa (piatto da 256 mm, provata su una Bambu Lab A1; STL già orientati)
+**8. Contorni dei tasti e targhetta.** Metti una goccia di colla sul fondo di ogni incasso della cornice e appoggia i
+pezzi: in alto il contorno dell'accensione (blu), al centro CARICA (giallo), in basso la scarica (rosso); sul mento la
+targhetta. Il labbro dei contorni entra nello scasso del tasto e li centra. Restano a filo della cornice.
+
+![Passo 8: i tre contorni colorati e la targhetta negli incassi della cornice](img/montaggio/passo_8.jpg)
+
+## Stampa (piatto da 256 mm, provata su una Bambu Lab® A1; STL già orientati)
 | Pezzo | Materiale | Ingombro mm | Supporti |
 |---|---|---|---|
-| cornice **v5** (`tab_cornice_v5.stl`) | PLA | 234 × 158 × 16 | no (a faccia in giù: il labbro resta sopra) |
+| cornice **v7** (`tab_cornice_v7.stl`) | PLA, ugello 0,6 mm | 234 × 158 × 16 | **sì, solo dipinti sul fondo dei 4 incassi** (a faccia in giù: il labbro resta sopra; vedi «Cornice v7» qui sotto) |
 | scocca | PLA | 234 × 169 × 86 | **sì, solo "dal piatto"**: servono sotto la battuta dello sportello (≈20 cm²) |
 | maniglia | PLA | 179 × 37 × 24 | no |
 | sportello | PLA | 92 × 58 × 6 | no |
-| borsa posteriore | TPU 95A (consigli di stampa nel [guscio iPad](https://github.com/Franz8787/similfranz-monitor/blob/main/stampa3d/STAMPA_TASCHE_TPU.md)) | 190 × 59 × 68 | no |
+| borsa posteriore | TPU 95A (consigli di stampa nel [guscio iPad®](https://github.com/Franz8787/similfranz-monitor/blob/main/stampa3d/STAMPA_TASCHE_TPU.md)) | 190 × 59 × 68 | no |
 | coperchio borsa | TPU 95A | 190 × 46 × 10 | no |
+| contorni dei tasti **v3** (3 file `tab_contorno_…_v3.stl`) | PLA colorato, **ugello 0,2 mm**, strati da 0,1 mm | 23,5 × 22,3 × 1,2 | no (faccia a vista sul piatto) |
+| targhetta **v1** (`tab_targhetta_v1.stl`) | PLA chiaro, **ugello 0,2 mm**, strati da 0,1 mm | 46 × 12,5 × 0,6 | no (faccia a vista sul piatto) |
+
+**Cornice v7: supporti solo negli incassi.** Sulla faccia della cornice ci sono 4 incassi profondi 0,7 mm: 3 per i
+contorni dei tasti e 1 sul mento per la targhetta. La cornice si stampa a faccia in giù, quindi il fondo degli incassi
+resta sospeso a 0,7 mm dal piatto: primo strato da 0,3 mm, poi due strati da 0,2 mm.
+- Nello slicer scegli i supporti **manuali**, «solo dal piatto», e **dipingi il supporto soltanto sul fondo dei 4
+  incassi** (distanza superiore 0,2 mm). Nel resto della cornice non servono.
+- Staccati i supporti, il fondo resta circa 0,1 mm più basso: i pezzi applicati, spessi 0,6 mm, finiscono a filo.
+- Senza supporti il fondo degli incassi cede: la prima prova, con gli incassi stampati a ponte, non è riuscita.
+
+**Contorni e targhetta.** Sono già specchiati: la faccia che si vede va sul piatto e il labbro dei contorni resta in
+alto. Niente supporti e niente brim. Simboli e scritte sono tagliati passanti, quindi sotto si vede la cornice scura:
+conviene una targhetta chiara (bianca o grigia) e contorni di colore vivo. Pesano in tutto circa 1 g.
 
 Verifiche del set finale (stabilità sulla pedana inclinata, montabilità, controllo delle mesh): [verifiche/VERIFICHE.md](verifiche/VERIFICHE.md).
 Sono simulazioni al computer, non una certificazione.
@@ -121,4 +143,5 @@ circa 1 h 15 min e 66 g.
 ---
 Modelli 3D © 2026 Francesco Palmisano, licenza CC BY-NC 4.0 ([LICENSE](LICENSE)). Stampa e montaggio (saldatore per gli
 inserti a caldo compreso) sono sotto la responsabilità di chi li esegue. Galaxy® è un marchio registrato di Samsung
-Electronics Co., Ltd.; Bambu Lab è un marchio dei rispettivi titolari. Progetto indipendente, non affiliato.
+Electronics Co., Ltd.; Bambu Lab® e Bambu Studio™ sono marchi di Shenzhen Tuozhu Technology Co., Ltd.; GitHub® è un marchio registrato di GitHub, Inc.;
+iPad® è un marchio di Apple Inc. Progetto indipendente, non affiliato.

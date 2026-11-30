@@ -1690,7 +1690,7 @@
   }
 
   var PRESET_STATES = [
-    { n: 'Sano',                  d: 10, r: 'sinus',             p: { heart_rate_bpm: 80,  systolic_mmhg: 120, diastolic_mmhg: 80, spo2_percent: 98, respiratory_rate_rpm: 14, etco2_mmhg: 38 }, now: { crt_s: 2 } },
+    { n: 'Sano',                  d: 10, r: 'sinus',             p: { heart_rate_bpm: 80,  systolic_mmhg: 120, diastolic_mmhg: 80, spo2_percent: 98, respiratory_rate_rpm: 14, etco2_mmhg: 38 }, now: { crt_s: 2, temperature_c: 36.8 } },   // 30/11: anche la temperatura torna normale
     { n: 'Ipoteso',               d: 30, r: 'sinus',             p: { heart_rate_bpm: 105, systolic_mmhg: 90,  diastolic_mmhg: 55, spo2_percent: 95, respiratory_rate_rpm: 20, etco2_mmhg: 32 }, now: { crt_s: 3 } },
     { n: 'Shock',                 d: 60, r: 'sinus_tachycardia', p: { heart_rate_bpm: 135, systolic_mmhg: 75,  diastolic_mmhg: 45, spo2_percent: 90, respiratory_rate_rpm: 28, etco2_mmhg: 25 }, now: { crt_s: 5 } },
     { n: 'Insuff. respiratoria',  d: 60, r: 'sinus_tachycardia', p: { heart_rate_bpm: 120, systolic_mmhg: 135, diastolic_mmhg: 85, spo2_percent: 82, respiratory_rate_rpm: 32, etco2_mmhg: 55 } },

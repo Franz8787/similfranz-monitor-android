@@ -281,6 +281,7 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
     private fun linkChanged() {
         when (link.state) {
             SFLinkIdle -> {
+                monitorTablet = null; pollRtt = 0.0      // ANDROID (dispositivi 29/11)
                 // ANDROID (audit 21/11): caduta mentre si comandava: si entra nel «Ricollegamento…» (la regia resta visibile)
                 if (authorized && reconnectSince == 0.0) { reconnectSince = CACurrentMediaTime(); SFLog.log("collegamento caduto: ricollegamento (la regia resta a schermo)") }
                 authorized = false; stage = CtlStageSearching; pairing = false
@@ -311,7 +312,7 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
     private fun headers(): Map<String, String> = mapOf(
         "X-SimulaFranz-Token" to (pin ?: ""), "X-SimulaFranz-Client" to clientId,
         "X-SimulaFranz-Client-Name" to (try { URLEncoder.encode(clientName, "UTF-8").replace("+", "%20") } catch (e: Exception) { "tablet" }),
-        "X-SimulaFranz-Client-Kind" to "android")           // ANDROID: "android" invece di "ipad"
+        "X-SimulaFranz-Client-Kind" to CtlIdentity.kind)    // ANDROID: "android" invece di "ipad" ("patientmode" da similFranz PatientMode)
 
     fun submitPin(p: String) {
         pin = p; pinError = null; userPicked = true
@@ -338,6 +339,7 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
         (b["scenario"] as? Map<String, Any?>)?.let { scenario = it }
         (b["scenarios"] as? List<Map<String, Any?>>)?.let { scenarios = it }
         (b["state"] as? Map<String, Any?>)?.let { state = overlaid(it) }      // ANDROID (funzioni 21/11): overlaid = solo verifiche
+        if (b.containsKey("tablet")) tabletSeen(b["tablet"] as? Map<String, Any?>)   // ANDROID (dispositivi 29/11)
         trendTick()                                                             // ANDROID (funzioni mancanti 22/11)
         val ln = b["log_next"]
         if (ln is Number && ln !is Boolean) {            // il registro è cresciuto (o è stato svuotato): si rilegge
@@ -437,15 +439,42 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
         }
     }
 
+    // ANDROID (dispositivi 29/11): tablet del monitor (batteria, in carica, volume) come lo dice il monitor; null = monitor di una
+    // versione che non lo dice, o non collegati. Avvisi UNA volta sola per collegamento: batteria sotto il 20 %, volume a zero.
+    var monitorTablet: Map<String, Any?>? = null; private set
+    private var warnedBattery = false; private var warnedVolume = false
+    private fun tabletSeen(t: Map<String, Any?>?) {
+        monitorTablet = t
+        val bat = (t?.get("battery") as? Number)?.toInt(); val chg = t?.get("charging") == true
+        if (bat != null && bat < 20 && !chg) { if (!warnedBattery) { warnedBattery = true; notice("Batteria del monitor al $bat %: mettilo in carica") } }
+        else if (bat != null && (bat >= 25 || chg)) warnedBattery = false
+        val vol = (t?.get("volume") as? Number)?.toInt()
+        if (vol == 0) { if (!warnedVolume) { warnedVolume = true; notice("Volume del tablet monitor a zero: allarmi e bip non si sentono") } }
+        else if (vol != null) warnedVolume = false
+    }
+    /** il collegamento fatica: l'ultima lettura è rimasta senza risposta, o le risposte arrivano lente (media oltre 0,7 s) */
+    val linkSlow: Boolean get() = link.state == SFLinkConnected && (silent > 0 || pollRtt > 0.7)
+    private var pollRtt = 0.0
+
+    // ANDROID (collegamento 29/11): le richieste senza risposta si contano solo sul collegamento su cui sono partite. Prima una
+    // richiesta rimasta in volo durante una caduta tornava «senza risposta» a ricollegamento già avviato e, sommata a una
+    // precedente, lo chiudeva («il monitor non rispondeva più»): altri 7 s persi. Il conto riparte a ogni collegamento nuovo.
+    private var silentSession = -1
+    private fun noAnswer(ls: Int) {
+        if (ls < 0 || link.liveSession() != ls) return
+        if (silentSession != ls) { silentSession = ls; silent = 0 }
+        if (++silent >= 2) { silent = 0; link.resetAfterSilence() }
+    }
+
     private fun poll() {
         if (polling) return
         lastPollAt = CACurrentMediaTime()
-        polling = true; val seq = cmdSeq
+        polling = true; val seq = cmdSeq; val ls = link.liveSession()
         link.request("GET", "/api/v1/state", headers(), null) { status, b ->
             polling = false
             // un collegamento può morire in silenzio: dopo due letture senza risposta si chiude e ci si ricollega
-            if (status == 0) { if (++silent >= 2) { silent = 0; link.resetAfterSilence() } }
-            else silent = 0
+            if (status == 0) noAnswer(ls)
+            else { silent = 0; val rtt = CACurrentMediaTime() - lastPollAt; pollRtt = if (pollRtt == 0.0) rtt else pollRtt * 0.7 + rtt * 0.3 }   // ANDROID (dispositivi 29/11)
             if (status == 503) { notifyUpdate(); return@request }    // ANDROID (fix analisi 22/11, BUG-11): occupato, si rilegge al prossimo giro
             if (seq != cmdSeq && status == 200) return@request      // nel frattempo è partito un comando: lettura superata
             absorb(status, b)
@@ -547,12 +576,13 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
             body = LinkedHashMap(body).apply { this["text"] = String.format(Locale.US, "%s · segnata a %02d:%02d (arrivata in ritardo)", t, q.tapClock / 60, q.tapClock % 60) }
         }
         val h = LinkedHashMap(headers()); h["X-SimulaFranz-Cmd-Id"] = q.id
+        val ls = link.liveSession()
         link.request("POST", q.path, h, body) { status, b ->
             flushing = false; q.sending = false
             if (status == 0) {          // nessuna risposta: resta in coda (il monitor non lo ripete se l'aveva già eseguito)
                 q.sentOnce = true
                 SFLog.log(String.format(Locale.US, "%s: nessuna risposta, resta in coda", q.label))
-                if (++silent >= 2) { silent = 0; link.resetAfterSilence() }
+                noAnswer(ls)
                 notifyUpdate(); return@request
             }
             // ANDROID (fix analisi 22/11, BUG-11): 503 = monitor con i posti di connessione finiti: ha rifiutato la connessione
@@ -734,7 +764,22 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
 
     fun logClear(done: ((Boolean, String?) -> Unit)?) {
         link.request("POST", "/api/v1/log", headers(), mapOf("action" to "clear")) { status, b ->
-            if (status == 200 && b != null) absorbLog(b, true)
+            if (status == 200 && b != null) {
+                // ANDROID (fix 30/11): svuotando, il monitor apre una sessione nuova del registro. L'istantanea di fine e
+                // l'azzeramento in sospeso erano legati al numero vecchio: il debriefing continuava a mostrare le voci
+                // cancellate e alla chiusura («Non salvare») l'azzeramento veniva scartato come «simulazione nuova».
+                val old = logSession
+                ((b["current_session"] as? Number)?.toInt())?.let { if (it != 0) logSession = it }
+                absorbLog(b, true)
+                endSnap?.let { sn ->
+                    if (debInt0(sn["session"]) == old) {
+                        sn["session"] = logSession; sn["entries"] = ArrayList<Map<String, Any?>>(); sn["summary"] = b["summary"]
+                        sn["session_info"] = logSessions?.firstOrNull { it["current"] == true }
+                        saveEndSnap(); SFLog.log(String.format(Locale.US, "registro svuotato: istantanea di fine portata alla sessione %d (era %d)", logSession, old))
+                    }
+                }
+                resetPending?.let { rp -> if (debInt0(rp["session"]) == old) { val n = LinkedHashMap(rp); n["session"] = logSession; resetPending = n; prefs.setJson(kResetPendingKey, n) } }
+            }
             done?.invoke(status == 200, if (status == 200) null else explain(status, b))
             notifyUpdate()
         }

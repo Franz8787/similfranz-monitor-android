@@ -33,17 +33,32 @@ fun testDifetti2211() {
         val v = NewStateRaw(); v.restoreState(u.exportState())
         CHECK(v.snapshot().spo2ProbeOffAlarm, "IN-01: dopo la ripresa la sonda risulta ancora «usata e staccata»")
     }
-    // ---- IN-02: linea arteriosa staccata dopo l'uso: allarme TECNICO (mai rosso); mai collegata: niente ----
+    // ---- IN-02, rivisto il 30/11 (scelta dell'utente): linea arteriosa staccata dalla regia = NESSUN avviso, né dopo l'uso né
+    //      alla ripresa dopo un riavvio (prima: tecnico «ART TRASDUTTORE SCOLLEGATO» finché non la si ricollegava) ----
     run {
         val s = NewState()
         Tick(s, 1)
         CHECK(!Msgs(s).contains("ART"), "IN-02: ART mai collegata: nessun allarme")
         Sensor(s, "art", true); Tick(s, 5); Sensor(s, "art", false); Tick(s, 1)
         val r = AlarmManager.evaluate(s.snapshot())
-        CHECK(r.messages.contains("ART TRASDUTTORE SCOLLEGATO") && r.level == SLAlarmTechnical && (r.severity["art"] ?: 0) == 0,
-              { "IN-02: ART staccata: solo tecnico «ART TRASDUTTORE SCOLLEGATO», nessun allarme clinico (${r.messages}, livello ${r.level})" })
+        CHECK(!r.messages.any { it.contains("ART") } && !s.snapshot().artLineOffAlarm && (r.severity["art"] ?: 0) == 0,
+              { "IN-02 (30/11): ART staccata dopo l'uso: nessun avviso (${r.messages}, livello ${r.level})" })
+        val v = NewStateRaw(); v.restoreState(s.exportState()); Tick(v, 1)
+        CHECK(!Msgs(v).contains("ART") && !v.snapshot().artLineOffAlarm, { "IN-02 (30/11): ripresa con l'arteria staccata: nessun avviso (${Msgs(v)})" })
         Sensor(s, "art", true); Tick(s, 1)
-        CHECK(!Msgs(s).contains("ART TRASDUTTORE"), "IN-02: ricollegata: allarme sparito")
+        CHECK(!Msgs(s).contains("ART TRASDUTTORE"), "IN-02: ricollegata: nessun avviso")
+    }
+    // ---- 30/11: lo stato «Sano» (controller e regia web) manda anche set_temperature 36,8: è la temperatura di un paziente
+    //      nuovo, e la transizione da sola non la tocca ----
+    run {
+        val s = NewState()
+        CHECK(s.snapshot().temperatureTenths == 368, { "Sano 30/11: la temperatura normale del cuore è 36,8 (${s.snapshot().temperatureTenths})" })
+        Cmd(s, "set_temperature", 39.5)
+        Cmd(s, "transition", mapOf("params" to mapOf("heart_rate_bpm" to 80, "systolic_mmhg" to 120, "diastolic_mmhg" to 80, "spo2_percent" to 98,
+            "respiratory_rate_rpm" to 14, "etco2_mmhg" to 38), "duration_s" to 10, "rhythm" to "sinus"))
+        Tick(s, 12)
+        CHECK(s.snapshot().temperatureTenths == 395, "Sano 30/11: la transizione non cambia la temperatura (serve il comando a parte)")
+        CHECK(Cmd(s, "set_temperature", 36.8) && s.snapshot().temperatureTenths == 368, "Sano 30/11: set_temperature 36,8 riporta la temperatura normale")
     }
     // ---- IN-04: un NUOVO allarme letale interrompe la pausa audio; quelli già presenti restano silenziati ----
     run {

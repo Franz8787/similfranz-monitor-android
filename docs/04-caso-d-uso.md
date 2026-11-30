@@ -1,6 +1,6 @@
 # Caso d'uso: arresto cardiaco in fibrillazione ventricolare sul territorio
 
-Un esempio completo di come si usa similFranz Monitor per Android in un corso: dagli obiettivi al debriefing, con i tocchi
+Un esempio completo di come si usa similFranz Monitor per Android™ in un corso: dagli obiettivi al debriefing, con i tocchi
 sul controller accanto a quello che succede in sala. È un modello da adattare: tempi, valori e farmaci vanno allineati
 alle **linee guida vigenti** e ai **protocolli della tua struttura**.
 
@@ -108,4 +108,5 @@ Sim**: il verbale in PDF resta sul controller e lo scenario si azzera per il gru
 
 ---
 © 2026 Francesco Palmisano · GPL-3.0. Scenario di esempio a scopo formativo: non sostituisce linee guida, protocolli o
-formazione certificata. Tempi e valori del debriefing sono illustrativi.
+formazione certificata. Tempi e valori del debriefing sono illustrativi. Android™ è un marchio di Google LLC. Progetto
+indipendente, non affiliato ai titolari dei marchi.

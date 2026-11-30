@@ -138,7 +138,8 @@ private fun ST(n: String, d: Int, r: String, hr: Int, s: Int, dd: Int, sp: Int, 
     mapOf("n" to n, "d" to d, "r" to r, "p" to linkedMapOf<String, Any?>("heart_rate_bpm" to hr, "systolic_mmhg" to s, "diastolic_mmhg" to dd, "spo2_percent" to sp, "respiratory_rate_rpm" to rr, "etco2_mmhg" to et),
           "now" to mapOf<String, Any?>("crt_s" to crt))
 private val PresetStatesList: List<Map<String, Any?>> = listOf(
-    ST("Sano", 10, "sinus", 80, 120, 80, 98, 14, 38, 2),
+    // ANDROID (30/11): «Sano» riporta anche la temperatura al valore normale (prima restava quella di prima, es. la febbre)
+    ST("Sano", 10, "sinus", 80, 120, 80, 98, 14, 38, 2).let { it + ("now" to mapOf<String, Any?>("crt_s" to 2, "temperature_c" to 36.8)) },
     ST("Ipoteso", 30, "sinus", 105, 90, 55, 95, 20, 32, 3),
     ST("Shock", 60, "sinus_tachycardia", 135, 75, 45, 90, 28, 25, 5),
     ST("Insufficienza respiratoria", 60, "sinus_tachycardia", 120, 135, 85, 82, 32, 55, 2),
@@ -269,9 +270,11 @@ private fun CtlSondaIcon(key: String, size: Double, color: UIColor): UIImage? {
 private class CtlSensorTile(frame: CGRect, val key: String, name: String, private val icon: String, private val color: UIColor) : UIControl(frame) {
     var isOn = false; private set
     private var shown: Boolean? = null
-    private val iconView = UIImageView(CGRectMake(8, (frame.height - 28) / 2, 28, 28))   // ANDROID (icone sonde 21/11): 28 punti (era 24)
-    private val nameL = CtlLabel(CGRectMake(42, 3, frame.width - 48, 20), name, 14.0, true, CTL_INK)
-    private val stateL = CtlLabel(CGRectMake(42, 22, frame.width - 48, 16), "", 11.0, true, CTL_INK2)
+    private val tall = frame.height >= 56               // ANDROID (pannello destro 30/11): tessera alta = icona e nome sopra, stato sotto a tutta larghezza
+    private val iconView = UIImageView(if (tall) CGRectMake(8, frame.height / 2 - 24, 28, 28) else CGRectMake(8, (frame.height - 28) / 2, 28, 28))   // ANDROID (icone sonde 21/11): 28 punti (era 24)
+    private val ty = (frame.height - 38) / 2 + 1           // ANDROID (pannello destro 30/11): testi centrati in altezza
+    private val nameL = CtlLabel(if (tall) CGRectMake(42, frame.height / 2 - 24, frame.width - 48, 28) else CGRectMake(44, ty, frame.width - 50, 20), name, if (tall) 15.0 else 14.0, true, CTL_INK)
+    private val stateL = CtlLabel(if (tall) CGRectMake(11, frame.height / 2 + 7, frame.width - 17, 16) else CGRectMake(44, ty + 20, frame.width - 50, 16), "", if (tall) 12.0 else 11.0, true, CTL_INK2)
     init {
         layer.cornerRadius = 10.0
         for (v in listOf(iconView, nameL, stateL)) { v.userInteractionEnabled = false; addSubview(v) }
@@ -301,7 +304,7 @@ private class CtlSensorTile(frame: CGRect, val key: String, name: String, privat
         stateL.text = if (on) "● attaccata" else "○ staccata"; stateL.textColor = if (on) color else CTL_INK2
     }
     /** spazio a destra occupato dal tasto del lato: il testo si ferma prima */
-    fun reserve(w: Double) { nameL.frame = CGRectMake(42, 3, frame.width - 48 - w, 20); stateL.frame = CGRectMake(42, 22, frame.width - 48 - w, 16); stateL.adjustsFontSizeToFitWidth = true; stateL.minimumScaleFactor = 0.8 }
+    fun reserve(w: Double) { if (tall) { nameL.frame = CGRectMake(42, frame.height / 2 - 24, frame.width - 46 - w, 28); stateL.frame = CGRectMake(11, frame.height / 2 + 7, frame.width - 15 - w, 16) } else { nameL.frame = CGRectMake(44, ty, frame.width - 50 - w, 20); stateL.frame = CGRectMake(44, ty + 20, frame.width - 50 - w, 16) }; stateL.adjustsFontSizeToFitWidth = true; stateL.minimumScaleFactor = 0.8 }
     override fun stateChanged() { super.stateChanged(); alpha = if (highlighted) 0.6f else 1f }
 }
 
@@ -315,7 +318,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     private val RW = if (CTL_W >= 1200) 316.0 else 264.0          // colonna destra (sonde, azioni)
     private val CX = 16 + LW; private val CW = CTL_W - 32 - LW - RW; private val RX = CTL_W - 8 - RW
     // ANDROID (affordance 22/11, CTL-01): barra di regia alta 64 punti (era 56) con tasti da 44-48; le colonne finiscono 8 punti prima
-    private val BARY = 696.0; private val BARH = 64.0; private val COLB = 688.0; private val LEFTH = COLB - 160
+    private val BARY = 696.0; private val BARH = 64.0; private val COLB = 688.0; private val DEVH = 46.0; private val LEFTY = 214.0; private val LEFTH = COLB - LEFTY
     private val m: CtlModel = model
     // tessere
     private val tiles = LinkedHashMap<String, UIControl>(); private val tileValue = HashMap<String, UILabel>(); private val tileSub = HashMap<String, UILabel>()
@@ -380,6 +383,9 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     // ANDROID (audit 21/11): ricollegamento con la regia a schermo, comandi non arrivati, «Prendi il comando» a due tocchi
     private lateinit var linkBar: UIView; private lateinit var linkText: UILabel; private lateinit var linkBtn: CtlButton; private lateinit var staleCover: UIView
     private var takeArmed = 0.0; private var lastRefreshAt = 0.0; private var battAt = -100.0; private var battCache = Pair(-1.0, false)
+    private var sigBars: List<UIView> = emptyList(); private var sigAt = -100.0; private var sigShown = -1
+    private lateinit var sigText: UILabel; private lateinit var volText: UILabel; private lateinit var volIcon: UIImageView; private var volKey = ""; private lateinit var battBolt: UILabel; private lateinit var monBolt: UILabel; private lateinit var monBatt: UILabel; private lateinit var monBody: UIView; private lateinit var monFill: UIView
+    internal var sigForced: Int? = null      // ANDROID (segnale 29/11): solo per le prove (simulafranz-controller://segnale?n=0…4)
     private var scenBusy = false; private var stateBusyUntil = 0.0; private var scenBusyUntil = 0.0
     // ANDROID (funzioni 21/11): FINE SCENARIO, «Prossima fase», sola osservazione, banner in alto al centro (avanzamento
     // automatico con «Annulla», monitor diventato DAE), tessera live delle metriche RCP
@@ -623,12 +629,16 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     private fun buildLeft() {
         // ANDROID (storia sim 22/11): quarto segmento «Storia Sim» (simulazioni salvate)
         leftSeg = UISegmentedControl(listOf("Stati", "Scenario", "Registro", "Storia Sim"))
-        leftSeg.frame = CGRectMake(8, 108, LW, 44); leftSeg.tintColor = CTL_TINT       // ANDROID (affordance 22/11, CTL-01): 44 punti (erano 34)
+        // ANDROID (dispositivi 29/11, richiesta dell'utente): sopra le schede della colonna sinistra la scheda «dispositivi» alta 46
+        // punti: batteria del controller, batteria del tablet MONITOR (la dice il monitor), segnale del collegamento. I 54 punti
+        // vengono dall'elenco sotto (LEFTY 214, era 160), che scorre. La batteria non sta più nell'intestazione delle sonde.
+        val dv = CtlCard(CGRectMake(8, 108, LW, DEVH)); view.addSubview(dv); buildDevices(dv, LW)
+        leftSeg.frame = CGRectMake(8, 108 + DEVH + 8, LW, 44); leftSeg.tintColor = CTL_TINT       // ANDROID (affordance 22/11, CTL-01): 44 punti (erano 34)
         leftSeg.selectedSegmentIndex = m.prefs.int("sf_left")
         leftSeg.accessibilityIdentifier = "left.seg"
         leftSeg.addTarget(UIControlEventValueChanged) { leftChanged() }
         view.addSubview(leftSeg)
-        val card = CtlCard(CGRectMake(8, 160, LW, LEFTH)); view.addSubview(card)
+        val card = CtlCard(CGRectMake(8, LEFTY, LW, LEFTH)); view.addSubview(card)
         leftScroll = CtlScrollView(CGRectMake(0, 0, LW, LEFTH))
         leftScroll.indicatorStyle = UIScrollViewIndicatorStyleWhite
         card.addSubview(leftScroll)
@@ -640,14 +650,23 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     private fun buildRight() {
         // ANDROID (proposta S4): le 7 righe con interruttore diventano una griglia 2 × 4 di tessere a due stati
         // (attaccata / staccata): stessi comandi, metà dell'altezza; lo spazio liberato va alle azioni (accensione a distanza).
-        val gw = (RW - 24 - 8) / 2; val gh = 42.0; val gg = 6.0      // ANDROID (affordance 22/11, CTL-01): 42 (erano 46): lo spazio va alle azioni
-        val sh = 34 + 4 * gh + 3 * gg + 12
-        val s = CtlCard(CGRectMake(RX, 108, RW, sh)); view.addSubview(s)
+        // ANDROID (pannello destro 30/11, richiesta utente): dall'alto accensione, sonde, azioni rapide, RCP. Layout, Sala, Allarmi e
+        // Trend (usati di rado) passano nel menu del tasto «Monitor» in basso a destra: lo spazio va alle tessere delle sonde (64 punti, erano 42).
+        val IW = RW - 24
+        val pc = CtlCard(CGRectMake(RX, 108, RW, 56)); view.addSubview(pc)
+        powerBtn = CtlButton.buttonWithTitle("Accendi il dispositivo", CtlButtonTinted, CTL_GREEN, CGRectMake(12, 8, IW, 40)) { powerTapped() }
+        powerBtn.titleLabel.font = UIFont.boldSystemFontOfSize(13); powerBtn.maxLines = 1; powerBtn.accessibilityIdentifier = "act.power"; powerBtn.setIcon("power", false); pc.addSubview(powerBtn)
+        val AH = 180.0; val ay = COLB - AH; val sy0 = 108 + 56 + 8
+        val gw = (RW - 24 - 8) / 2; val gg = 8.0
+        val hy = 34.0
+        val sh = ay - 8 - sy0
+        val gh = Math.floor((sh - hy - 12 - 3 * gg) / 4)
+        val s = CtlCard(CGRectMake(RX, sy0, RW, sh)); view.addSubview(s)
         s.addSubview(CtlLabel(CGRectMake(16, 10, 160, 18), "SONDE SUL PAZIENTE", 11.0, true, CTL_INK2))
         var i = 0
         for (d in Sensors()) {
             val (short, icon) = SensorShort(d.first)
-            val f = CGRectMake(12 + (i % 2) * (gw + 8), 34 + (i / 2) * (gh + gg), gw, gh)
+            val f = CGRectMake(12 + (i % 2) * (gw + 8), hy + (i / 2) * (gh + gg), gw, gh)
             val t = CtlSensorTile(f, d.first, short, icon, d.third); t.accessibilityIdentifier = "sw." + d.first
             t.addTarget(UIControlEventTouchUpInside) { sensorTapped(it as CtlSensorTile) }
             s.addSubview(t); sensorTile[d.first] = t
@@ -655,7 +674,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
                 // ANDROID (affordance 22/11, CTL-02 / 4.3, versione minima): il lato è un segmento a tutta altezza sul bordo destro
                 // della tessera (40×42, era 38×32 in mezzo), separato da una linea; un tocco che lo manca e prende la tessera, a
                 // scenario in corso, non stacca più la sonda: chiede un secondo tocco
-                t.reserve(44.0)
+                t.reserve(42.0)
                 val sb = CtlButton.buttonWithTitle("dx", CtlButtonQuiet, null, CGRectMake(gw - 42, 0, 42, gh)) { siteTapped(it) }
                 sb.titleLabel.font = UIFont.boldSystemFontOfSize(13); sb.maxLines = 1; sb.accessibilityIdentifier = "site." + d.first; sb.hidden = true
                 sb.backgroundColor = CTL_CARD; sb.layer.cornerRadius = 10.0
@@ -664,49 +683,63 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
             i++
         }
         // ottava casella: come si usa la griglia
-        val hint = CtlLabel(CGRectMake(12 + gw + 8 + 6, 34 + 3 * (gh + gg), gw - 12, gh), "Tocca una sonda per attaccarla o staccarla", 11.0, false, CTL_INK3)
+        val hint = CtlLabel(CGRectMake(12 + gw + 8 + 6, hy + 3 * (gh + gg), gw - 12, gh), "Tocca una sonda per attaccarla o staccarla", 11.0, false, CTL_INK3)
         hint.numberOfLines = 3; s.addSubview(hint); sensorHint = hint
-        val ay = 108 + sh + 8
-        val a = CtlCard(CGRectMake(RX, ay, RW, COLB - ay)); view.addSubview(a)
-        // quattro gruppi con un razionale: 1) rianimazione (RCP e ventilazioni, i due tasti più usati in arresto),
-        // 2) azioni rapide sul monitor e sul paziente, 3) il dispositivo del partecipante (accensione a distanza),
-        // 4) impostazioni del monitor
-        val IW = RW - 24
-        // ANDROID (affordance 22/11, CTL-01): RCP e Ventila 70 punti (erano 52), azioni rapide 56; intestazioni più compatte
-        a.addSubview(CtlLabel(CGRectMake(16, 6, IW, 14), "RIANIMAZIONE", 10.5, true, CTL_INK2))
-        cprBtn = CtlButton.buttonWithTitle("RCP in corso", CtlButtonQuiet, null, CGRectMake(12, 22, (IW - 8) / 2, 70)) { cprTapped() }      // ANDROID (pannello RCP 22/11): era toggleCpr()
-        ventBtn = CtlButton.buttonWithTitle("Ventila", CtlButtonQuiet, null, CGRectMake(12 + (IW - 8) / 2 + 8, 22, (IW - 8) / 2, 70)) { ventilate() }
-        a.addSubview(CtlLabel(CGRectMake(16, 98, IW, 14), "AZIONI RAPIDE", 10.5, true, CTL_INK2))
+        val a = CtlCard(CGRectMake(RX, ay, RW, AH)); view.addSubview(a)
+        a.addSubview(CtlLabel(CGRectMake(16, 6, IW, 14), "AZIONI RAPIDE", 10.5, true, CTL_INK2))
         val qw = (IW - 16) / 3
-        nibpBtn = CtlButton.buttonWithTitle("NIBP", CtlButtonQuiet, null, CGRectMake(12, 114, qw, 56)) { measureNibp() }
-        muteBtn = CtlButton.buttonWithTitle("Silenzia", CtlButtonQuiet, null, CGRectMake(12 + qw + 8, 114, qw, 56)) { toggleMute() }
-        touchBtn = CtlButton.buttonWithTitle("Tocco", CtlButtonQuiet, null, CGRectMake(12 + 2 * (qw + 8), 114, qw, 56)) { touchPatient() }
+        nibpBtn = CtlButton.buttonWithTitle("NIBP", CtlButtonQuiet, null, CGRectMake(12, 22, qw, 56)) { measureNibp() }
+        muteBtn = CtlButton.buttonWithTitle("Silenzia", CtlButtonQuiet, null, CGRectMake(12 + qw + 8, 22, qw, 56)) { toggleMute() }
+        touchBtn = CtlButton.buttonWithTitle("Tocco", CtlButtonQuiet, null, CGRectMake(12 + 2 * (qw + 8), 22, qw, 56)) { touchPatient() }
+        a.addSubview(CtlLabel(CGRectMake(16, 84, IW, 14), "RIANIMAZIONE", 10.5, true, CTL_INK2))
+        cprBtn = CtlButton.buttonWithTitle("RCP in corso", CtlButtonQuiet, null, CGRectMake(12, 100, (IW - 8) / 2, 70)) { cprTapped() }      // ANDROID (pannello RCP 22/11): era toggleCpr()
+        ventBtn = CtlButton.buttonWithTitle("Ventila", CtlButtonQuiet, null, CGRectMake(12 + (IW - 8) / 2 + 8, 100, (IW - 8) / 2, 70)) { ventilate() }
         val ids = listOf("act.cpr", "act.vent", "act.nibp", "act.mute", "act.touch"); var k = 0
         val icons = listOf("cpr", "lungs", "gauge", "bell", "tap")       // ANDROID (affordance 22/11, CTL-11): «Silenzia» con la campanella intera
         for (b in listOf(cprBtn, ventBtn, nibpBtn, muteBtn, touchBtn)) { b.titleLabel.font = UIFont.boldSystemFontOfSize(if (k < 2) 14 else 13); b.accessibilityIdentifier = ids[k]; b.setIcon(icons[k], true); k++; a.addSubview(b) }
         muteBtn.minFont = 12.0
-        // ANDROID (BugFixController 5, proposta A1): accensione a distanza del dispositivo del partecipante (monitor o defibrillatore),
-        // per esempio se il partecipante va in panico: stessa cosa del tasto di accensione del layout attivo
-        a.addSubview(CtlLabel(CGRectMake(16, 176, IW, 14), "DISPOSITIVO DEL PARTECIPANTE", 10.5, true, CTL_INK2))
-        powerBtn = CtlButton.buttonWithTitle("Accendi il dispositivo", CtlButtonTinted, CTL_GREEN, CGRectMake(12, 192, IW, 40)) { powerTapped() }
-        powerBtn.titleLabel.font = UIFont.boldSystemFontOfSize(13); powerBtn.maxLines = 1; powerBtn.accessibilityIdentifier = "act.power"; powerBtn.setIcon("power", false); a.addSubview(powerBtn)
-        // impostazioni del monitor: layout (anche da qui) e il pannello allarmi/audio/movimenti
-        val sy = a.bounds.height - 10 - 40 - 6 - 44      // ANDROID (affordance 22/11, CTL-01): 44 e 40 punti (erano 34)
-        // ANDROID (sala 22/11): accanto al layout il tasto «Sala» (fotocamera e microfono del monitor in diretta)
-        layoutBtn = CtlButton.buttonWithTitle("Layout del monitor", CtlButtonTinted, CTL_TINT, CGRectMake(12, sy, IW - 8 - 92, 44)) { layoutMenu() }
-        salaBtn = CtlButton.buttonWithTitle("Sala", CtlButtonQuiet, null, CGRectMake(12 + IW - 92, sy, 92, 44)) { openSala() }
-        salaBtn.titleLabel.font = UIFont.boldSystemFontOfSize(13); salaBtn.maxLines = 1; salaBtn.accessibilityIdentifier = "act.sala"; salaBtn.setIcon("camera", false); a.addSubview(salaBtn)
-        layoutBtn.titleLabel.font = UIFont.boldSystemFontOfSize(13); layoutBtn.maxLines = 1; layoutBtn.accessibilityIdentifier = "act.layout"; layoutBtn.setIcon("monitor", false); a.addSubview(layoutBtn)
-        moreBtn = CtlButton.buttonWithTitle("Allarmi, audio, movimenti", CtlButtonQuiet, null, CGRectMake(12, sy + 50, IW - 8 - 92, 40)) { openMonitorPanel() }
-        moreBtn.titleLabel.font = UIFont.boldSystemFontOfSize(13); moreBtn.maxLines = 1; moreBtn.accessibilityIdentifier = "act.more"; moreBtn.setIcon("bell", false); a.addSubview(moreBtn)
-        // ANDROID (funzioni mancanti 22/11): accanto, «Trend» apre il pannello delle funzioni avanzate sulla scheda Trend
-        val trendBtn = CtlButton.buttonWithTitle("Trend", CtlButtonQuiet, null, CGRectMake(12 + IW - 92, sy + 50, 92, 40)) { fxPanel.open(view, 0); refresh() }
-        trendBtn.titleLabel.font = UIFont.boldSystemFontOfSize(13); trendBtn.maxLines = 1; trendBtn.accessibilityIdentifier = "act.trend"; trendBtn.setIcon("gauge", false); a.addSubview(trendBtn)
-        // batteria di QUESTO tablet (il controller), in alto a destra come nella barra di stato di iOS
-        batt = CtlLabel(CGRectMake(RW - 114, 8, 70, 18), "", 11.0, true, CTL_INK2); batt.textAlignment = NSTextAlignmentRight; batt.font = CtlDigits(11.0, true); s.addSubview(batt)
-        battBody = UIView(CGRectMake(RW - 40, 10, 24, 12)); battBody.layer.borderColor = CTL_INK2.CGColor; battBody.layer.borderWidth = 1.2; battBody.layer.cornerRadius = 3.0; s.addSubview(battBody)
-        val tip = UIView(CGRectMake(RW - 15, 13, 2, 6)); tip.backgroundColor = CTL_INK2; s.addSubview(tip)
-        battFill = UIView(CGRectMake(2, 2, 20, 8)); battFill.backgroundColor = CTL_GREEN; battFill.layer.cornerRadius = 1.5; battBody.addSubview(battFill)
+        // Layout, Sala e pannello allarmi: i tasti esistono ancora (il resto del codice ne aggiorna titolo e stato) ma non sono più
+        // nel pannello: si aprono dal menu del tasto «Monitor» (monitorMenu)
+        layoutBtn = CtlButton.buttonWithTitle("Layout del monitor", CtlButtonTinted, CTL_TINT, CGRectMake(0, 0, 10, 10)) { layoutMenu() }
+        salaBtn = CtlButton.buttonWithTitle("Sala", CtlButtonQuiet, null, CGRectMake(0, 0, 10, 10)) { openSala() }
+        moreBtn = CtlButton.buttonWithTitle("Allarmi, audio, movimenti", CtlButtonQuiet, null, CGRectMake(0, 0, 10, 10)) { openMonitorPanel() }
+    }
+
+    // ANDROID (dispositivi 29/11): scheda dei dispositivi, QUATTRO colonne uguali separate da una linea sottile. In ogni colonna il
+    // titolo in piccolo sopra e il valore sotto: CONTROLLER (pila + %), MONITOR (pila + % del tablet monitor), VOLUME (altoparlante + livello del
+    // volume del tablet monitor, «Muto» a zero), SEGNALE (tacche + parola). In carica: un fulmine dentro la pila.
+    private fun pile(parent: UIView, x: Double, y: Double, tip: Boolean): Triple<UIView, UIView, UILabel> {
+        val body = UIView(CGRectMake(x, y, 22, 12)); body.layer.borderColor = CTL_INK2.CGColor; body.layer.borderWidth = 1.2; body.layer.cornerRadius = 3.0; parent.addSubview(body)
+        if (tip) { val t = UIView(CGRectMake(x + 22.5, y + 3.5, 2, 5)); t.backgroundColor = CTL_INK2; parent.addSubview(t) }
+        val fill = UIView(CGRectMake(2, 2, 18, 8)); fill.backgroundColor = CTL_GREEN; fill.layer.cornerRadius = 1.5; body.addSubview(fill)
+        val bolt = CtlLabel(CGRectMake(0, -1, 22, 14), "⚡︎", 9.5, true, CtlRGB(0.05, 0.07, 0.09)); bolt.textAlignment = NSTextAlignmentCenter; bolt.hidden = true; body.addSubview(bolt)
+        return Triple(body, fill, bolt)
+    }
+    private fun buildDevices(s: UIView, DW: Double) {
+        val cw = DW / 4; val pad = 10.0; val ty = 7.0; val vy = 24.0
+        for (i in 1..3) { val d = UIView(CGRectMake(cw * i, 9, 1, DEVH - 18)); d.backgroundColor = UIColor.colorWithWhite(1, 0.08); d.userInteractionEnabled = false; s.addSubview(d) }
+        for ((i, t) in listOf("CONTROLLER", "MONITOR", "VOLUME", "SEGNALE").withIndex()) {
+            val l = CtlLabel(CGRectMake(cw * i + pad, ty, cw - pad - 2, 13), t, 9.5, true, CTL_INK3); s.addSubview(l)
+        }
+        fun value(i: Int): UILabel { val l = CtlLabel(CGRectMake(cw * i + pad + 29, vy - 3, cw - pad - 30, 18), "—", 12.0, true, CTL_INK3); l.font = CtlDigits(12.0, true); s.addSubview(l); return l }
+        pile(s, pad, vy, true).let { battBody = it.first; battFill = it.second; battBolt = it.third }
+        batt = value(0)
+        pile(s, cw + pad, vy, true).let { monBody = it.first; monFill = it.second; monBolt = it.third }
+        monBatt = value(1)
+        volIcon = UIImageView(CGRectMake(2 * cw + pad + 1, vy - 4, 20, 20)); volIcon.userInteractionEnabled = false; s.addSubview(volIcon)
+        volText = value(2)
+        // ANDROID (dispositivi 29/11, richiesta dell'utente): un tocco sulla colonna VOLUME apre «Allarmi, audio, movimenti», che ha
+        // in cima «Volume generale» e «Volume del tablet monitor» con − e +; un secondo tocco torna al pannello di prima
+        val chev = CtlLabel(CGRectMake(3 * cw - 13, vy - 3, 10, 18), "›", 13.0, true, CTL_INK3); chev.userInteractionEnabled = false; s.addSubview(chev)
+        val volBtn = UIButton(CGRectMake(2 * cw + 1, 0, cw - 1, DEVH)); volBtn.accessibilityIdentifier = "dev.volume"
+        volBtn.addTarget(UIControlEventTouchUpInside) { if (sel == "monitor") { sel = "hr" } else openMonitorPanel(); refresh() }
+        s.addSubview(volBtn)
+        // 4 tacche: verde 3–4, arancione 2 (o collegamento lento), rosso 1; spente = non collegati
+        sigBars = (0 until 4).map { i ->
+            val h = 3.0 + 3.0 * i
+            val b = UIView(CGRectMake(3 * cw + pad + i * 5.5, vy + 12 - h, 4.0, h)); b.layer.cornerRadius = 1.0; b.userInteractionEnabled = false; s.addSubview(b); b
+        }
+        sigText = value(3); sigText.font = UIFont.boldSystemFontOfSize(12)
     }
 
     private fun buildBar() {
@@ -1047,11 +1080,50 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         // ANDROID (audit 21/11, B7): la batteria si rilegge ogni 30 s, non a ogni aggiornamento
         if (CACurrentMediaTime() - battAt > 30) { battAt = CACurrentMediaTime(); battCache = batteryInfo() }
         val (lvl, chg) = battCache
-        val bt = if (lvl < 0) "tablet" else fmt("%s%d%%", if (chg) "⚡︎ " else "", lround(lvl * 100))   // ANDROID: "tablet" invece di "iPad"
+        val bt = if (lvl < 0) "—" else fmt("%d%%", lround(lvl * 100))      // ANDROID (dispositivi 29/11): in carica = fulmine dentro la pila
+        battBolt.hidden = !chg
         if (batt.text != bt) batt.text = bt
         val bc = if (lvl >= 0 && lvl < 0.2 && !chg) CTL_RED else (if (lvl >= 0 && lvl < 0.4 && !chg) CTL_ORANGE else CTL_GREEN)
-        battFill.backgroundColor = bc; batt.textColor = if (bc === CTL_GREEN) CTL_INK2 else bc
-        battFill.frame = CGRectMake(2, 2, 20 * max(0.08, if (lvl < 0) 1.0 else lvl), 8)
+        battFill.backgroundColor = bc; batt.textColor = if (bc === CTL_GREEN) CTL_INK else bc
+        battFill.frame = CGRectMake(2, 2, 18 * max(0.08, if (lvl < 0) 1.0 else lvl), 8)
+        // ANDROID (dispositivi 29/11): batteria del tablet monitor (la dice il monitor a ogni lettura)
+        val mtab = m.monitorTablet; val mb = (mtab?.get("battery") as? Number)?.toInt(); val mc = mtab?.get("charging") == true
+        val mtx = if (mb == null) "—" else fmt("%d%%", mb)
+        monBolt.hidden = !(mc && mb != null)
+        if (monBatt.text != mtx) monBatt.text = mtx
+        val mcol = if (mb == null) CTL_INK3 else if (mb < 20 && !mc) CTL_RED else (if (mb < 40 && !mc) CTL_ORANGE else CTL_GREEN)
+        monFill.backgroundColor = if (mb == null) UIColor.colorWithWhite(1, 0.15) else mcol
+        monBatt.textColor = if (mcol === CTL_GREEN) CTL_INK else mcol
+        monFill.frame = CGRectMake(2, 2, 18 * max(0.08, if (mb == null) 1.0 else mb / 100.0), 8)
+        // volume: dallo STATO del monitor (cambia subito al comando e viene riletto dal monitor ogni secondo); il campo "tablet"
+        // (riletto dal monitor solo ogni 10 s, va bene per la batteria) resta di riserva. Prima il numero arrivava fino a 10 s dopo.
+        val sv = (st["tablet_volume_percent"] as? Number)?.toInt()
+        val mv = if (m.monitorTablet == null) null else if (sv != null && sv >= 0) sv else (mtab?.get("volume") as? Number)?.toInt()
+        // volume: quello del TABLET monitor; «Muto» se è a zero oppure se è a zero il volume generale dell'app monitor
+        val appVol = (st["volume_percent"] as? Number)?.toInt()
+        val muto = mv == 0 || (mv != null && appVol == 0)
+        val vtx = if (mv == null) "—" else if (muto) "Muto" else fmt("%d%%", mv)
+        if (volText.text != vtx) volText.text = vtx
+        val vcol = if (mv == null) CTL_INK3 else if (muto) CTL_RED else (if (mv < 30) CTL_ORANGE else CTL_GREEN)
+        volText.textColor = if (vcol === CTL_GREEN) CTL_INK else vcol
+        // icona: altoparlante barrato se muto, altrimenti con 0, 1 o 2 onde secondo il livello (ridisegnata solo quando cambia)
+        val vname = if (mv == null) "speaker.0" else if (muto) "speaker.slash" else if (mv < 34) "speaker.0" else if (mv < 67) "speaker.1" else "speaker.2"
+        val vkey = vname + (if (mv == null) "?" else if (vcol === CTL_GREEN) "n" else if (vcol === CTL_ORANGE) "o" else "r")
+        if (vkey != volKey) { volKey = vkey; volIcon.image = CtlIcon(vname, 20.0, if (mv == null) CTL_INK3 else if (vcol === CTL_GREEN) CTL_INK2 else vcol) }
+        // ANDROID (segnale 29/11): tacche del collegamento, rilette ogni 2 s
+        if (CACurrentMediaTime() - sigAt > 2) {
+            sigAt = CACurrentMediaTime()
+            val n = sigForced ?: m.link.signalBars()
+            val slow = m.linkSlow && n >= 3            // segnale buono ma risposte lente o mancate: arancione
+            val key = n * 2 + (if (slow) 1 else 0)
+            if (key != sigShown) {
+                sigShown = key
+                val on = if (n >= 3 && !slow) CTL_GREEN else (if (n >= 2) CTL_ORANGE else CTL_RED)
+                for ((i, b) in sigBars.withIndex()) b.backgroundColor = if (i < n) on else UIColor.colorWithWhite(1, 0.15)
+                sigText.text = if (n == 0) "—" else if (slow) "Lento" else when (n) { 4 -> "Ottimo"; 3 -> "Buono"; 2 -> "Limite"; else -> "Debole" }
+                sigText.textColor = if (n == 0) CTL_INK3 else if (on === CTL_GREEN) CTL_INK else on
+            }
+        }
         val nt = if (measuring) "In misura" else "NIBP"
         if (nibpBtn.titleForState(UIControlStateNormal) != nt) nibpBtn.setTitle(nt, UIControlStateNormal)
         nibpBtn.isEnabled = !measuring
@@ -1128,7 +1200,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         pendLabel.hidden = pw < 40; phaseLine.hidden = phaseLine.hidden || pw < 40
         val pf = CGRectMake(px, 0, pw, if (n != 0 && scenOn) 44.0 else BARH); if (pendLabel.frame != pf) pendLabel.frame = pf
         val lf = CGRectMake(px, 44, pw, 16); if (phaseLine.frame != lf) phaseLine.frame = lf
-        val mn = "● " + (m.monitorName?.replace("similFranz ", "") ?: "Monitor")
+        val mn = "● " + (m.monitorName?.replace("similFranz ", "") ?: "Monitor") + "  ⋯"      // ANDROID (pannello destro 30/11): ⋯ = c'è un menu
         if (monBtn.titleForState(UIControlStateNormal) != mn) monBtn.setIcon(null, false)      // ANDROID (affordance 22/11, CTL-06): indicatore
         if (monBtn.titleForState(UIControlStateNormal) != mn) monBtn.setTitle(mn, UIControlStateNormal)
         // Un solo controller alla volta (regole sul monitor): si vede sempre chi comanda, con che cosa e da dove.
@@ -2912,6 +2984,12 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val a = CtlSheet.actions(m.monitorName,
             "Collegato · Wi-Fi Direct fra i due tablet. Per azzerare lo scenario: tocca il timer (menu di regia).")      // ANDROID (audit 21/11): era «fra iPad»
         val me = this
+        // ANDROID (pannello destro 30/11): le impostazioni del monitor usate di rado stanno qui
+        val lt = layoutBtn.titleForState(UIControlStateNormal) ?: "Layout del monitor"
+        a.addAction(UIAlertAction.actionWithTitle(if (lt.startsWith("Layout")) "$lt · cambia" else "Layout del monitor", UIAlertActionStyleDefault) { Uk.after(0.2) { me.layoutMenu() } })
+        a.addAction(UIAlertAction.actionWithTitle("Allarmi, audio, movimenti", UIAlertActionStyleDefault) { me.openMonitorPanel() })
+        a.addAction(UIAlertAction.actionWithTitle("Trend dei parametri", UIAlertActionStyleDefault) { me.fxPanel.open(me.view, 0); me.refresh() })
+        a.addAction(UIAlertAction.actionWithTitle(if (me.sel == "sala") "Chiudi la Sala" else "Sala: video e audio dal monitor", UIAlertActionStyleDefault) { me.openSala() })
         // ANDROID (affordance 22/11, CTL-06): qui solo il collegamento; «Azzera lo scenario» è nel menu di regia (tocca il timer)
         a.addAction(UIAlertAction.actionWithTitle("Scollega e scegli un altro monitor", UIAlertActionStyleDefault) { me.m.forgetMonitor() })
         a.addAction(UIAlertAction.actionWithTitle("Annulla", UIAlertActionStyleCancel, null))
@@ -3359,6 +3437,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         if (presentedViewController != null) return
         // ANDROID (debriefing scollegato 22/11): con l'istantanea di fine il piano si apre comunque (anche senza stato del monitor)
         if (ScenPhase(m.state) == "ready" && !(all && m.endSnap != null)) { flash(NotStartedText); return }      // ANDROID (avvio scenario 22/11)
+        if (all) endReopenTried = true
         val d = CtlDebriefView(m); debrief = d; d.startAll = all
         // ANDROID (storia sim 22/11): dopo FINE SCENARIO «Chiudi» chiede se salvare in Storia Sim; poi si azzera lo scenario
         d.fromEnd = all
@@ -3371,6 +3450,10 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     // ANDROID (debriefing scollegato 22/11): l'azzeramento non passa più dalla coda dei comandi (scadeva dopo 15 s): resta «in
     // sospeso» (anche a app chiusa) e parte al ricollegamento, solo se il monitor è ancora sulla stessa simulazione terminata
     private fun afterEndChoice(saved: Boolean) {
+        // ANDROID (fix 30/11): la riapertura automatica del piano (pensata solo per il riavvio dell'app con un debriefing lasciato a
+        // metà) scattava anche qui, la prima volta dopo ogni avvio: requestReset aggiorna la regia mentre l'istantanea c'è ancora,
+        // e il piano si riapriva vuoto («In corso») subito dopo «Salva» / «Non salvare»
+        endReopenTried = true
         pending.clear(); pendingRhythm = null; pendingMorph = null; lastState = null; m.endMark = null
         m.requestReset(saved)
         m.clearEndSnap()
@@ -3548,6 +3631,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
 
     fun debug(host: String, query: Map<String, String>) {
         val q = query
+        if (host == "segnale") { sigForced = q["n"]?.toIntOrNull(); sigAt = -100.0; refresh(); return }      // ANDROID (segnale 29/11): n assente = segnale vero
         val w = view.window ?: view      // anche con una schermata modale aperta (ANDROID: la radice della gerarchia uk)
         // ANDROID (regia morfologie ECG 22/11): anche una finestra aperta da un'altra finestra (editor → «Morfologia ECG della fase»)
         var top: UIViewController? = presentedViewController

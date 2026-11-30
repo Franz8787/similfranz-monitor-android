@@ -25,6 +25,8 @@ object CtlIdentity {
     const val kNameKey = "sf_name"
     const val kMaxName = 32
     lateinit var prefs: SFPrefs
+    /** tipo di app che si presenta al monitor: "android" il controller; similFranz PatientMode (che riusa questo file) mette "patientmode" */
+    var kind = "android"
 
     fun ensure(prefs: SFPrefs) {
         this.prefs = prefs

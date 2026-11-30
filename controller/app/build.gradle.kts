@@ -13,8 +13,8 @@ android {
         applicationId = "it.simulafranz.controller"
         minSdk = 26          // Android 8.0; i tablet del progetto hanno Android 9
         targetSdk = 28       // Android 9: l'ultimo del Tab Active 2 (e permette di collegarsi alla rete del monitor da app)
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

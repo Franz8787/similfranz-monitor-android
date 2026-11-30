@@ -32,9 +32,13 @@ private const val kPinKey = "sf_pin"      // stesse chiavi dell'iPad (Settings.b
 private const val kPortKey = "sf_port"
 private const val kEdition = "pubblica"
 private const val kLocationRequest = 71
+private var kScreenIdleMs = 30 * 60 * 1000L   // ANDROID (consumi 29/11): schermo libero di spegnersi dopo 30 minuti (vedi screenCheck)
+private var kRestAfterMs = 10 * 60 * 1000L   // ANDROID (consumi 29/11): non a schermo e nessuna richiesta da 10 minuti = riposo
 
 /** Attività unica dell'app: schermo intero orizzontale, tela 1024×768 punti come l'iPad. */
 class MainActivity : Activity() {
+    // ANDROID (PatientMode 27/11): true mentre a comandare è similFranz PatientMode
+    private var patientMode = false; private var pmBanner: UIView? = null
     private lateinit var prefs: SFAndroidPrefs
     private lateinit var state: SimulationState
     private lateinit var api: APIController
@@ -70,6 +74,104 @@ class MainActivity : Activity() {
                 wifiLock = null
             }
         } catch (e: Exception) { SFLog.log("wifi: blocco non disponibile: $e") }
+    }
+    // ANDROID (consumi 29/11): con l'app non a schermo (schermo bloccato, Home) restavano accesi PER SEMPRE: l'uscita audio (una
+    // traccia che suona silenzio tiene sveglia la CPU), il Wi-Fi ad alte prestazioni, la rete Wi-Fi Direct e la sua ricerca ogni
+    // 20 s. Un tablet lasciato bloccato nell'armadio si scaricava in una notte. Ora:
+    //  - app non a schermo: l'uscita audio si chiude subito (in secondo piano non suona comunque nulla) e la CPU resta sveglia
+    //    con un blocco NOSTRO, dichiarato, finché serve: la simulazione continua e il controller resta collegato come prima;
+    //  - dopo 10 minuti non a schermo SENZA nessuna richiesta dalla rete (nessun controller, nessuna regia web): «riposo».
+    //    Si lasciano CPU e Wi-Fi e si chiude la rete Wi-Fi Direct: il tablet dorme davvero (la simulazione resta ferma);
+    //  - il riposo finisce quando l'app torna a schermo o alla prima richiesta dalla rete Wi-Fi normale (regia web).
+    @Volatile private var lastRequestAt = 0L                // SystemClock.elapsedRealtime dell'ultima richiesta al server
+    @Volatile private var resting = false
+    private var visible = true; private var hiddenAt = 0L
+    private var cpuLock: android.os.PowerManager.WakeLock? = null
+    private var restTimer: NSTimer? = null
+    @Synchronized private fun holdCpu(on: Boolean) {
+        try {
+            if (on) {
+                if (cpuLock == null) {
+                    val pm = applicationContext.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager ?: return
+                    cpuLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "similFranz:sessione").apply { setReferenceCounted(false) }
+                }
+                if (cpuLock?.isHeld == false) cpuLock?.acquire()
+            } else if (cpuLock?.isHeld == true) cpuLock?.release()
+        } catch (e: Exception) { SFLog.log("consumi: blocco CPU non disponibile: $e") }
+    }
+    private fun wentHidden() {
+        visible = false; hiddenAt = android.os.SystemClock.elapsedRealtime()
+        if (::sound.isInitialized) sound.stop()                 // riparte da sola al ritorno (MonitorViewController.startRendering)
+        if (resting) return
+        holdCpu(true)
+        restTimer?.invalidate()
+        restTimer = NSTimer.scheduledTimerWithTimeInterval(30.0, true) { checkRest() }
+    }
+    private fun cameVisible() {
+        visible = true
+        restTimer?.invalidate(); restTimer = null
+        leaveRest("app di nuovo a schermo")
+        holdCpu(false)                                          // a schermo acceso la CPU è sveglia da sola
+    }
+    private fun checkRest() {
+        if (visible || resting) return
+        val idle = android.os.SystemClock.elapsedRealtime() - maxOf(hiddenAt, lastRequestAt)
+        if (idle < kRestAfterMs) return
+        resting = true
+        restTimer?.invalidate(); restTimer = null
+        SFLog.log(String.format(Locale.US, "consumi: a riposo (non a schermo e nessuna richiesta da %d minuti)", idle / 60000))
+        if (::direct.isInitialized) direct.sleep()
+        holdWifi(false)
+        api.sessionLog?.flush(); crashSave?.save()
+        holdCpu(false)
+    }
+    private fun leaveRest(why: String) {
+        if (!resting) return
+        resting = false
+        SFLog.log("consumi: fine del riposo ($why)")
+        if (server?.isRunning == true) holdWifi(true)
+        if (::direct.isInitialized) direct.wake()
+        if (!visible) {
+            hiddenAt = android.os.SystemClock.elapsedRealtime(); holdCpu(true)
+            restTimer?.invalidate()
+            restTimer = NSTimer.scheduledTimerWithTimeInterval(30.0, true) { checkRest() }
+        }
+    }
+    // ANDROID (consumi 29/11, scelta dell'utente): l'app a schermo teneva lo schermo acceso PER SEMPRE, anche col tablet dimenticato
+    // acceso nell'armadio. Ora lo schermo è libero di spegnersi (con il tempo impostato sul tablet) solo nel caso sicuro:
+    // dispositivo simulato SPENTO, nessuna richiesta dalla rete (controller, regia web) e nessun tocco o tasto da 30 minuti.
+    // Durante una simulazione o con qualcuno collegato resta sempre acceso. Si riaccende con il tasto Home.
+    private var lastTouchAt = android.os.SystemClock.elapsedRealtime()
+    private var screenTimer: NSTimer? = null
+    private var screenFree = false
+    private fun touched() { lastTouchAt = android.os.SystemClock.elapsedRealtime(); if (screenFree) screenCheck() }
+    private fun screenCheck() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val free = !state.devicePowered && now - lastTouchAt >= kScreenIdleMs && now - lastRequestAt >= kScreenIdleMs
+        if (free == screenFree) return
+        screenFree = free
+        if (free) { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); SFLog.log("consumi: dispositivo spento e nessuno collegato da 30 minuti, lo schermo può spegnersi") }
+        else { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); SFLog.log("consumi: lo schermo resta di nuovo acceso") }
+    }
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) touched()
+        return super.dispatchTouchEvent(ev)
+    }
+    @Volatile private var tabletCache: Map<String, Any?>? = null
+    @Volatile private var tabletAt = 0L
+    private fun tabletInfo(): Map<String, Any?>? {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val c = tabletCache
+        if (c != null && now - tabletAt < 10000) return c
+        val i = try { applicationContext.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)) } catch (e: Exception) { null } ?: return c
+        val level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1); val scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1)
+        val status = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+        val d = LinkedHashMap<String, Any?>()
+        if (level >= 0 && scale > 0) d["battery"] = Math.round(level * 100.0 / scale)
+        d["charging"] = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING || status == android.os.BatteryManager.BATTERY_STATUS_FULL
+        val v = SFTabletVolume.percent(); if (v >= 0) d["volume"] = v.toLong()
+        tabletCache = d; tabletAt = now
+        return d
     }
     // ANDROID (audit 26/11, BUG-A3): funzioni date agli oggetti statici, tenute qui per toglierle in onDestroy solo se sono ancora le nostre
     private val onRename: () -> Unit = { republishName() }
@@ -160,6 +262,8 @@ class MainActivity : Activity() {
         val cs = SFCrashSave(support, state, api.scenarios)                  // <files>/similFranz/ripresa.json
         crashSave = cs
         cs.restoreIfNeeded()?.let { SFLog.log(it) }
+        // ANDROID (dispositivi 29/11): batteria e volume di QUESTO tablet per il controller; riletti al più ogni 10 s (thread del server)
+        api.tabletInfo = { tabletInfo() }
         api.appVersion = ver                                                 // ANDROID (audit 26/11, PUL-F5): niente più pacchetti .deb
         // ANDROID (sala 22/11): fotocamera frontale e microfono in diretta per il controller che comanda (SFLiveCam.kt)
         SFLiveCam.attach(this)
@@ -201,6 +305,25 @@ class MainActivity : Activity() {
             if (::direct.isInitialized) Uk.async { direct.republish() }      // ANDROID: l'annuncio dice chi sta comandando
             val o = api.control.owner()
             SFLog.log(String.format(Locale.US, "controller attivo: %s", if (o != null) String.format(Locale.US, "%s (%s, %s)", o["name"], o["kind"], o["transport"]) else "nessuno"))
+            // ANDROID (PatientMode 27/11): il monitor si accorge che a comandarlo è similFranz PatientMode (tipo "patientmode") e lo dice
+            // per qualche secondo con una fascia in alto; non resta niente a schermo (l'apparecchio simulato non va snaturato)
+            val pmNow = o != null && o["kind"] == "patientmode"
+            if (pmNow != patientMode) {
+                patientMode = pmNow
+                val nm = (o?.get("name") as? String) ?: "similFranz PatientMode"
+                Uk.async {
+                    pmBanner?.removeFromSuperview(); pmBanner = null
+                    if (pmNow) {
+                        val bw = 560.0; val b = UILabel(CGRectMake((rv.root.bounds.width - bw) / 2, 10, bw, 54))
+                        b.text = "Collegato in PatientMode · $nm"; b.textColor = UIColor.whiteColor; b.textAlignment = NSTextAlignmentCenter
+                        b.font = UIFont.boldSystemFontOfSize(18); b.adjustsFontSizeToFitWidth = true; b.minimumScaleFactor = 0.6
+                        b.backgroundColor = UIColor.colorWithRed(0.09, 0.11, 0.14, 0.94); b.layer.cornerRadius = 12.0; b.clipsToBounds = true
+                        b.layer.borderWidth = 1.5; b.layer.borderColor = UIColor.colorWithRed(1.0, 0.87, 0.08)
+                        rv.root.addSubview(b); pmBanner = b
+                        Uk.after(5.0) { if (pmBanner === b) { b.removeFromSuperview(); pmBanner = null } }
+                    }
+                }
+            }
             val ev = api.control.lastEvent           // ogni cambio di mano resta nel registro della sessione (trasparenza)
             if (!ev.isNullOrEmpty()) api.sessionLog?.add("note", ev, null, "regia")
         }
@@ -260,6 +383,9 @@ class MainActivity : Activity() {
         // ANDROID: le richieste dalla rete Wi-Fi Direct sono "collegamento diretto" (come il ponte SFPeerLink: "peer:…")
         val dir = direct
         val s = LocalHTTPServer(port) { req ->
+            // ANDROID (consumi 29/11): qualcuno parla col monitor: niente riposo; se si era a riposo si riparte (thread del server)
+            lastRequestAt = android.os.SystemClock.elapsedRealtime()
+            if (resting) { holdCpu(true); Uk.async { leaveRest("richiesta dalla rete") } }
             if (SFDirect.isDirectAddress(req.remoteAddress)) {
                 req.remoteAddress = "peer:" + req.remoteAddress
                 val n = req.headers["x-simulafranz-client-name"]
@@ -329,6 +455,7 @@ class MainActivity : Activity() {
         unpublish(bonjourApp); bonjourApp = null
         server?.stop(); server = null
         holdWifi(false)                                                      // ANDROID (audit 26/11, BUG-A1)
+        restTimer?.invalidate(); restTimer = null; resting = false; holdCpu(false)   // ANDROID (consumi 29/11)
     }
 
     // In background il sistema può sospendere l'app: chiudo il socket e lo riapro al ritorno.
@@ -336,11 +463,14 @@ class MainActivity : Activity() {
     // ANDROID: sull'iPad il server si chiude in background. Qui NO: una finestra di sistema (es. la richiesta USB
     // di Samsung quando si attacca il cavo) manda l'app in onStop e i controller perdevano il monitor (BugFix #16).
     // Il server e il Wi-Fi Direct restano attivi finché l'app non viene chiusa davvero (onDestroy).
-    override fun onStop() { super.onStop(); api.sessionLog?.flush(); crashSave?.save() }   // ANDROID (funzioni 21/11): + salvataggio per la ripresa
-    override fun onStart() { super.onStart(); startServer() }
+    override fun onStop() { super.onStop(); api.sessionLog?.flush(); crashSave?.save(); wentHidden() }   // ANDROID (funzioni 21/11): + salvataggio per la ripresa
+    override fun onStart() { super.onStart(); cameVisible(); startServer() }   // ANDROID (consumi 29/11): cameVisible
     override fun onResume() {
         super.onResume()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // ANDROID (consumi 29/11): tornati a schermo si riparte da capo con i 30 minuti
+        screenFree = false; lastTouchAt = android.os.SystemClock.elapsedRealtime()
+        screenTimer?.invalidate(); screenTimer = NSTimer.scheduledTimerWithTimeInterval(30.0, true) { screenCheck() }
         startServer()
         monitor.viewDidAppear()
         // ANDROID (guscio 25/11): con il monitor in primo piano Home = CARICA, tre pressioni per uscire (SFTastiService)
@@ -350,7 +480,7 @@ class MainActivity : Activity() {
         SFTasti.power = tPower
         SFTasti.charge = tCharge
     }
-    override fun onPause() { SFTasti.inFront = false; keyShockUp(); monitor.viewWillDisappear(); crashSave?.save(); super.onPause() }   // ANDROID (funzioni 21/11): + salvataggio per la ripresa
+    override fun onPause() { screenTimer?.invalidate(); screenTimer = null; SFTasti.inFront = false; keyShockUp(); monitor.viewWillDisappear(); crashSave?.save(); super.onPause() }   // ANDROID (funzioni 21/11): + salvataggio per la ripresa
     override fun onDestroy() {
         stopServer()
         SFLiveCam.stopAll()                                                  // ANDROID (sala 22/11)
@@ -390,6 +520,7 @@ class MainActivity : Activity() {
     // (per esempio il cassetto del defibrillatore chiuso) manda il comando al modello.
     private var keyShockBtn: UIButton? = null
     private fun keyShockDown() {
+        touched()
         if (backShockDown) return
         val b = SFTasti.onScreen("SHOCK")
         if (b != null) { backShockDown = true; keyShockBtn = b; b.touchesBegan(SFTasti.centro(b)) }
@@ -404,12 +535,14 @@ class MainActivity : Activity() {
     // accensione: preme il tasto a schermo; se il layout non reagisce (tasto assente, o spegnimento che chiede di tenerlo
     // premuto) accende o spegne direttamente, come fa il tasto del layout
     private fun keyPower() {
+        touched()
         val was = state.devicePowered
         val b = SFTasti.onScreen("POWER")
         if (b != null) { b.touchesBegan(SFTasti.centro(b)); Uk.after(0.18) { b.touchesEnded(SFTasti.centro(b)) } }
         Uk.after(if (b != null) 0.7 else 0.0) { if (state.devicePowered == was) { state.devicePowered = !was; SFLog.log("tasto fisico: accensione -> " + state.devicePowered) } }
     }
     private fun keyCharge() {
+        touched()
         val b = SFTasti.onScreen("CHARGE")
         if (b != null) { b.touchesBegan(SFTasti.centro(b)); Uk.after(0.18) { b.touchesEnded(SFTasti.centro(b)) } }
         else if (state.snapshot().devicePowered) keyCmd("defib_charge")
@@ -480,6 +613,12 @@ class MainActivity : Activity() {
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) { SFLog.log("openURL ignorato: solo nelle build di prova"); return true }
         val host = url.host ?: ""
         val query = url.encodedQuery
+        // ANDROID (consumi 29/11): solo per le prove, tempi d'attesa accorciati: simulafranz-monitor://consumi?schermo=60&riposo=60 (secondi)
+        if (host == "consumi") {
+            for (kv in (query ?: "").split("&")) { val v = kv.substringAfter("=", "").toLongOrNull() ?: continue
+                if (kv.startsWith("schermo=")) kScreenIdleMs = v * 1000; if (kv.startsWith("riposo=")) kRestAfterMs = v * 1000 }
+            SFLog.log("consumi di prova: schermo " + kScreenIdleMs / 1000 + " s, riposo " + kRestAfterMs / 1000 + " s"); return true
+        }
         if (host == "tracemode") { UkProfile.traceMode = (query ?: "0").filter { it.isDigit() }.toIntOrNull() ?: 0; SFLog.log("tracemode " + UkProfile.traceMode); return true }
         // ANDROID (ritardo R→polso 22/11): sonda di sincronia (solo app di prova): simulafranz-monitor://syncprobe?s=12&tag=xx
         if (host == "syncprobe") {

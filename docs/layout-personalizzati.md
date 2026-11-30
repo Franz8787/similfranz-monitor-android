@@ -16,7 +16,7 @@ I layout devono restare **originali**: niente nomi, loghi o frontali copiati da 
 
 ## 1. Che cos'è un layout
 
-Un layout è una vista (`UIView` del modulo `uk`, la UIKit del progetto su Android) che rispetta l'interfaccia
+Un layout è una vista (`UIView` del modulo `uk`, la UIKit del progetto su Android™) che rispetta l'interfaccia
 `SFAltLayout` (`app/src/main/java/it/simulafranz/monitor/SFAltLayout.kt`). È la stessa interfaccia del
 protocollo `SFAltLayout` dell'iPad (`monitor/src/AltLayout.h`):
 

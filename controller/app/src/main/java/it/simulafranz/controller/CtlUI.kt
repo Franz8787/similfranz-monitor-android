@@ -261,6 +261,20 @@ fun CtlIcon(name: String, size: Double, color: UIColor): UIImage {
         p.moveToPoint(PT(5, 7)); p.addLineToPoint(PT(19, 7)); p.moveToPoint(PT(9.5, 7)); p.addLineToPoint(PT(10.3, 4.5)); p.addLineToPoint(PT(13.7, 4.5)); p.addLineToPoint(PT(14.5, 7))
         p.moveToPoint(PT(7, 7)); p.addLineToPoint(PT(8, 20)); p.addLineToPoint(PT(16, 20)); p.addLineToPoint(PT(17, 7)); p.stroke()
     }
+    // ANDROID (dispositivi 29/11): altoparlante con 0, 1 o 2 onde ("speaker.0/1/2") oppure barrato ("speaker.slash")
+    if (name.startsWith("speaker")) {
+        val sp = UIBezierPath.bezierPath(); sp.lineWidth = 1.6 * u; sp.lineJoinStyle = kCGLineJoinRound
+        sp.moveToPoint(PT(3, 9.5)); sp.addLineToPoint(PT(7, 9.5)); sp.addLineToPoint(PT(11.5, 5.5)); sp.addLineToPoint(PT(11.5, 18.5))
+        sp.addLineToPoint(PT(7, 14.5)); sp.addLineToPoint(PT(3, 14.5)); sp.closePath(); sp.fill(); sp.stroke()
+        val w = UIBezierPath.bezierPath(); w.lineWidth = 1.9 * u; w.lineCapStyle = kCGLineCapRound
+        if (name == "speaker.slash") {
+            w.moveToPoint(PT(15, 9)); w.addLineToPoint(PT(21, 15)); w.moveToPoint(PT(21, 9)); w.addLineToPoint(PT(15, 15)); w.stroke()
+        } else {
+            if (name != "speaker.0") { w.moveToPoint(PT(14.8, 9.2)); w.addCurveToPoint(PT(14.8, 14.8), PT(16.9, 10.6), PT(16.9, 13.4)) }
+            if (name == "speaker.2") { w.moveToPoint(PT(17.6, 6.4)); w.addCurveToPoint(PT(17.6, 17.6), PT(21.6, 9.4), PT(21.6, 14.6)) }
+            w.stroke()
+        }
+    }
     val img = UIGraphicsGetImageFromCurrentImageContext()!!; UIGraphicsEndImageContext()
     return img
 }
@@ -287,6 +301,13 @@ open class CtlButton(frame: CGRect) : UIButton(frame) {
     // ✕ non arrivato fino al tocco successivo) e un'etichetta fissa a sinistra (⚡ SUBITO, lucchetto in sola osservazione)
     private var fbL: UILabel? = null; private var fbSeq = 0
     private var tagL: UILabel? = null; private var tagIcon: UIImageView? = null; private var tagKey = ""
+    // ANDROID (figurine morfologia ECG 30/11): miniatura in alto a tutta larghezza, il testo sta sotto
+    private var thumbView: UIImageView? = null; private var thumbH = 0.0
+    fun setThumb(img: UIImage?, h: Double): UIImageView? {
+        if (img == null) { thumbView?.hidden = true; thumbH = 0.0; setNeedsLayout(); return null }
+        val iv = thumbView ?: UIImageView().also { it.userInteractionEnabled = false; addSubview(it); thumbView = it }
+        iv.image = img; iv.hidden = false; thumbH = h; setNeedsLayout(); return iv
+    }
     var minFont = 13.0          // ANDROID (affordance 22/11, CTL-14): il testo di un comando non scende sotto i 13 pt
     var haptic = true           // ANDROID (affordance 22/11, CTL-15): 20 ms al tocco preso
 
@@ -354,8 +375,9 @@ open class CtlButton(frame: CGRect) : UIButton(frame) {
         var area = CGRectInset(bounds, 8, 4)
         if (icon && iconAbove) area = CGRectMake(6, 6 + isz + 2, W - 12, H - 12 - isz - 2)
         else if (icon) area = CGRectMake(10 + isz + 6, 4, W - 10 - isz - 6 - 8, H - 8)
+        if (thumbH > 0 && !icon) { area = CGRectMake(6, 5 + thumbH + 1, W - 12, H - 9 - thumbH - 1); thumbView?.frame = CGRectMake(5, 5, W - 10, thumbH) }
         // ANDROID (affordance 22/11): con un'etichetta visibile in alto a sinistra (SUBITO, IN ATTESA) il testo scende sotto di lei
-        if (tagL != null && tagL?.hidden == false && !(icon && iconAbove) && H >= 50) area = CGRectMake(area.x, area.y + 14, area.width, area.height - 12)
+        if (thumbH <= 0 && tagL != null && tagL?.hidden == false && !(icon && iconAbove) && H >= 50) area = CGRectMake(area.x, area.y + 14, area.width, area.height - 12)
         val maxLines = if (icon && iconAbove) 1 else maxOf(1, this.maxLines)     // (UIButton su iOS 9 riporta a 1 il numberOfLines dell'etichetta: si tiene qui)
         l.numberOfLines = maxLines; l.lineBreakMode = NSLineBreakByWordWrapping
         val explicit = t.split("\n")
@@ -438,7 +460,7 @@ open class CtlButton(frame: CGRect) : UIButton(frame) {
     private fun currentFitKey(): String {
         val f = titleLabel.font
         return (titleForState(UIControlStateNormal) ?: "") + "|" + f.pointSize + "," + f.weight + "," + f.mono + "|" +
-            bounds.width + "x" + bounds.height + "|" + icon + "," + iconAbove + "," + maxLines + "|" + tagKey
+            bounds.width + "x" + bounds.height + "|" + icon + "," + iconAbove + "," + maxLines + "|" + tagKey + "|" + thumbH
     }
     override fun drawRect(ctx: CGContext, rect: CGRect) {
         if (currentFitKey() != fitKey) layoutSubviews()

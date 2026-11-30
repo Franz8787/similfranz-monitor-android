@@ -61,6 +61,30 @@ class SFDirect(private val ctx: Context) {
     @Synchronized fun peers(): List<String> { val now = CACurrentMediaTime(); seen.entries.removeAll { now - it.value > 6 }; return seen.keys.toList() }
     @Synchronized private fun hasClient(): Boolean { val now = CACurrentMediaTime(); return seen.values.any { now - it <= 6 } }
     private var searching = false
+    // ANDROID (consumi 29/11): «a riposo» = app non a schermo e nessun controller da 10 minuti (lo decide MainActivity). La rete
+    // Wi-Fi Direct viene chiusa: da proprietario del gruppo il tablet trasmette di continuo anche a schermo spento e la radio
+    // non dorme mai (batteria scarica dopo una notte nell'armadio). Al ritorno a schermo, o alla prima richiesta dalla rete
+    // Wi-Fi normale, la rete si ricrea e l'annuncio riparte; il nome della rete può cambiare (il controller lo rilegge).
+    private var sleeping = false
+    val isSleeping: Boolean get() = sleeping
+    fun sleep() {
+        if (!running || sleeping) return
+        sleeping = true
+        timer?.invalidate(); timer = null
+        val p = p2p; val ch = channel
+        if (p != null && ch != null) try { p.clearLocalServices(ch, null); p.stopPeerDiscovery(ch, null); p.removeGroup(ch, null) } catch (e: Exception) {}
+        searching = false; service = null; ssid = null; passphrase = null
+        SFLog.log("collegamento diretto: a riposo, rete Wi-Fi Direct chiusa")
+        onChange?.invoke()
+    }
+    fun wake() {
+        if (!running || !sleeping) return
+        sleeping = false
+        SFLog.log("collegamento diretto: fine del riposo, la rete Wi-Fi Direct riparte")
+        ensureGroup()
+        timer?.invalidate()
+        timer = NSTimer.scheduledTimerWithTimeInterval(20.0, true) { ensureGroup(); listen() }
+    }
     private fun quiet() {
         val p = p2p ?: return; val ch = channel ?: return
         if (!running || !searching) return
@@ -87,7 +111,7 @@ class SFDirect(private val ctx: Context) {
 
     fun stop() {
         if (!running) return
-        running = false
+        running = false; sleeping = false
         timer?.invalidate(); timer = null
         try { ctx.applicationContext.unregisterReceiver(rx) } catch (e: Exception) {}
         val p = p2p; val ch = channel
@@ -108,24 +132,44 @@ class SFDirect(private val ctx: Context) {
         override fun onReceive(c: Context, i: Intent) { if (running) Uk.after(0.5) { ensureGroup() } }
     }
 
+    // ANDROID (consumi 29/11): UN solo nuovo tentativo in attesa. Prima ogni tentativo fallito ne prenotava un altro e il timer
+    // dei 20 s ne aggiungeva di nuovi: a Wi-Fi spento i tentativi si moltiplicavano (misurato: 2073 in 10 minuti, 24 al secondo
+    // e in crescita), con la CPU sempre al lavoro e il file di log che si gonfiava. A Wi-Fi spento ora non si prova nemmeno:
+    // ci ripassa il timer dei 20 s. Lo stesso errore si scrive nel log una volta sola.
+    private var retryPending = false
+    private var lastFailure = -1
+    private fun retryGroup(after: Double) {
+        if (retryPending) return
+        retryPending = true
+        Uk.after(after) { retryPending = false; if (running) ensureGroup() }
+    }
     private fun ensureGroup() {
         val p = p2p ?: return; val ch = channel ?: return
-        if (creating) return
+        if (creating || sleeping) return
+        if (!wifi.isWifiEnabled) {
+            if (lastError != "Wi-Fi spento") { lastError = "Wi-Fi spento"; ssid = null; passphrase = null; service = null; SFLog.log("collegamento diretto: Wi-Fi spento, rete Wi-Fi Direct non disponibile"); onChange?.invoke() }
+            return
+        }
         try {
             p.requestGroupInfo(ch) { g: WifiP2pGroup? ->
+                if (sleeping) { if (g != null) try { p.removeGroup(ch, null) } catch (e: Exception) {}; return@requestGroupInfo }   // ANDROID (consumi 29/11)
                 if (g != null && g.isGroupOwner) { have(g); return@requestGroupInfo }
                 if (g != null) {      // in un gruppo altrui (non dovrebbe capitare): lo si lascia e si crea il proprio
-                    p.removeGroup(ch, null); Uk.after(1.5) { ensureGroup() }; return@requestGroupInfo
+                    p.removeGroup(ch, null); retryGroup(1.5); return@requestGroupInfo
                 }
                 creating = true
                 p.createGroup(ch, object : WifiP2pManager.ActionListener {
-                    override fun onSuccess() { creating = false; SFLog.log("collegamento diretto: rete Wi-Fi Direct creata"); Uk.after(1.0) { ensureGroup() } }
+                    override fun onSuccess() {
+                        creating = false; lastFailure = -1; SFLog.log("collegamento diretto: rete Wi-Fi Direct creata")
+                        if (sleeping) { try { p.removeGroup(ch, null) } catch (e: Exception) {}; return }      // ANDROID (consumi 29/11): nel frattempo a riposo
+                        Uk.after(1.0) { ensureGroup() }
+                    }
                     override fun onFailure(reason: Int) {
                         creating = false
                         lastError = when (reason) { WifiP2pManager.BUSY -> "Wi-Fi Direct occupato, nuovo tentativo"; WifiP2pManager.P2P_UNSUPPORTED -> "Wi-Fi Direct non supportato"; else -> "Wi-Fi Direct non avviato (Wi-Fi acceso?)" }
-                        SFLog.log("collegamento diretto: rete non creata (codice $reason)")
+                        if (reason != lastFailure) { lastFailure = reason; SFLog.log("collegamento diretto: rete non creata (codice $reason), riprovo ogni 5 s") }
                         onChange?.invoke()
-                        if (running) Uk.after(5.0) { ensureGroup() }
+                        if (running) retryGroup(5.0)
                     }
                 })
             }
@@ -176,6 +220,7 @@ class SFDirect(private val ctx: Context) {
     }
     private fun listen() {
         val p = p2p ?: return; val ch = channel ?: return
+        if (sleeping) return
         if (hasClient()) { quiet(); return }          // ANDROID (audit 21/11): collegati, la ricerca farebbe perdere il canale
         if (!searching) SFLog.log("collegamento diretto: ricerca Wi-Fi Direct (per farsi trovare dai controller)")
         searching = true

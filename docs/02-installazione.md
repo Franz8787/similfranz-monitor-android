@@ -65,12 +65,13 @@ Per controllare il cuore del simulatore: `cd monitor && ./gradlew :core-tests:ru
 | Problema | Che cosa fare |
 |---|---|
 | «App non installata» | c'è già una versione firmata diversamente: disinstallala e riprova |
-| Il controller non trova il monitor | Wi-Fi acceso su entrambi (non serve una rete), permesso di posizione concesso, app del monitor aperta |
+| Il controller non trova il monitor | Wi-Fi® acceso su entrambi (non serve una rete), permesso di posizione concesso, app del monitor aperta |
 | `adb` non vede il tablet | cavo dati (non solo ricarica), Debug USB attivo, «Consenti» sul tablet |
 | Le tracce scattano | chiudi le altre app; vedi [ottimizzazione](ottimizzazione.md) |
 | La voce del DAE non parla | Impostazioni → Gestione generale → Sintesi vocale: installa la voce italiana |
 
 ---
 © 2026 Francesco Palmisano · GPL-3.0. Samsung® e Galaxy® sono marchi registrati di Samsung Electronics Co., Ltd.;
-Android™ è un marchio di Google LLC; Wi-Fi Direct® è un marchio registrato di Wi-Fi Alliance; Mac® è un marchio di
-Apple Inc.; Windows® di Microsoft Corporation; Linux® di Linus Torvalds.
+Android™ è un marchio di Google LLC; Wi-Fi® e Wi-Fi Direct® sono marchi registrati di Wi-Fi Alliance; Mac® è un marchio di
+Apple Inc.; Windows® di Microsoft Corporation; Linux® di Linus Torvalds. Progetto indipendente, non affiliato ai titolari
+dei marchi.

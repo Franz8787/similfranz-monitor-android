@@ -2831,7 +2831,10 @@ class SimulationState(deviceId: String? = "monitor-01") {
             // ANDROID (difetti clinici 22/11, IN-01/IN-02): «sensore staccato» solo se era in uso o se il distrattore lo simula
             s.ecgLeadsOffAlarm = !s.ecgConnected && (everOn.contains(SLSensorECG) || techAlarms.contains("ecg_leads_off"))
             s.spo2ProbeOffAlarm = !s.spo2Connected && (everOn.contains(SLSensorSpO2) || techAlarms.contains("spo2_probe_off"))
-            s.artLineOffAlarm = !artOn && everOn.contains(SLSensorART)
+            // ANDROID (30/11, scelta dell'utente): la linea arteriosa staccata dalla regia NON dà più «ART TRASDUTTORE SCOLLEGATO»
+            // (prima IN-02: restava a schermo per tutto lo scenario, e anche alla ripresa dopo un riavvio con l'arteria staccata).
+            // Sonda arteria non collegata = nessun avviso, come una linea mai collegata.
+            s.artLineOffAlarm = false
             s.oxiConnected = oxiOn; s.oxiPower = oxiPower; s.oxiVolume = oxiVolume; s.oxiLimits = LinkedHashMap(oxiLimits)
             s.oxiSensorSince = if (oxiOn) Math.max(0.0, clock() - oxiConnAt) else -1.0
             s.oxiOnline = oxiSeenAt > 0 && clock() - oxiSeenAt < 6
