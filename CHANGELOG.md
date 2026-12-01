@@ -9,7 +9,7 @@ punta sempre all'ultima).
 
 ## [Non ancora rilasciato]
 
-## [0.2.1] · 2026-12-01
+## [0.2.1] · 2026-12-01 · DOI [10.5281/zenodo.24702650](https://doi.org/10.5281/zenodo.24702650)
 
 ### Cambiato
 - Monitor, tasti del guscio: per uscire alla Home (o aprire le app recenti con Indietro) le tre pressioni devono essere

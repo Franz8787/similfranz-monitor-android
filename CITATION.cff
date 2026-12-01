@@ -26,6 +26,9 @@ identifiers:
   - type: doi
     value: 10.5281/zenodo.24698632
     description: "Versione 0.2.0"
+  - type: doi
+    value: 10.5281/zenodo.24702650
+    description: "Versione 0.2.1"
 date-released: 2026-12-01
 license: GPL-3.0-only
 repository-code: "https://github.com/Franz8787/similfranz-monitor-android"
