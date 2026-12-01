@@ -164,7 +164,7 @@ altre vedono «Comanda …: da qui osservi e annoti nel registro» e possono scr
 - **Debriefing in un'altra stanza.** Dopo FINE SCENARIO puoi portare il controller in sala debriefing: il piano funziona
   anche lontano dal monitor.
 - **Tablet nel guscio.** Non serve aprire lo sportello: accensione, carica e scarica si fanno anche dai tasti fisici, lo schermo si
-  spegne dall'icona «Blocca schermo» (si riaccende con Home) e per uscire alla Home servono tre pressioni, così i
+  spegne dall'icona «Blocca schermo» (si riaccende con Home) e per uscire alla Home servono tre pressioni rapide, così i
   partecipanti non escono per sbaglio. Vedi [Tasti fisici del tablet e schermo](monitor.md#tasti-fisici-del-tablet-e-schermo).
 - **Volume dimenticato?** Se a scenario avviato il monitor è troppo forte o troppo piano, non entrare in sala: sul
   controller tocca la colonna **VOLUME** della scheda dei dispositivi (in alto a sinistra): si apre «Allarmi, audio,

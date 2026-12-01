@@ -220,9 +220,12 @@ class SFSessionLog(dir: File?, state: SimulationState) {
             var hit: MutableMap<String, Any?>? = null
             for (d in added) { val l = (d["text"] as String).lowercase(); if (hit == null && (l.startsWith("shock") || l.startsWith("scarica") || l.contains("erogat"))) hit = d }
             if (hit == null) for (d in added) { val l = (d["text"] as String).lowercase(); if (hit == null && (l.contains("scaric") || l.contains("shock"))) hit = d }
-            if (hit == null) hit = addEntry("electric", String.format(Locale.US, "Scarica n. %d erogata: %s J", sc, desc(df["energy_j"])), null, "partecipanti")
+            // ANDROID (notte 01/12): l'energia EROGATA (last_shock_energy_j), non quella selezionata: nel DAE dopo la scarica il
+            // dispositivo passa già all'energia successiva (riepilogo «300 J» per una scarica da 200 J)
+            val ej = integerValue(df["last_shock_energy_j"])
+            if (hit == null) hit = addEntry("electric", String.format(Locale.US, "Scarica n. %d erogata: %s J", sc, if (ej > 0) ej.toString() else desc(df["energy_j"])), null, "partecipanti")
             val h = hit
-            synchronized(this) { if (h != null) { h["tag"] = "shock"; h["energy_j"] = df["energy_j"] ?: 0L; h["n"] = sc.toLong() }; dirty = true }
+            synchronized(this) { if (h != null) { h["tag"] = "shock"; h["energy_j"] = if (ej > 0) ej.toLong() else (df["energy_j"] ?: 0L); h["n"] = sc.toLong() }; dirty = true }
         }
         if (!isEqual(s["rhythm"], pp["rhythm"])) {
             // ANDROID (transizioni ritmo 22/11): una sola voce quando il ritmo arriva, con il modo in cui è iniziato

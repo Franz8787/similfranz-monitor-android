@@ -2334,7 +2334,9 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
             nb.accessibilityIdentifier = "outcome.renewed"; oc.addSubview(nb)
         }
         // le scelte più frequenti a un tocco; «Altro ritmo…» apre tutti i ritmi
-        val opts = listOf(Pair("stay", fmt("Resta in %s", CtlRhythmName(from).lowercase())), Pair("sinus", "Sinusale (ROSC)"), Pair("sinus_tachycardia", "Tachicardia sinusale (ROSC)"),
+        // ANDROID (notte 01/12): «(ROSC)» solo se la scarica parte da un ritmo di arresto (non per la cardioversione di una FA)
+        val rosc = if (from == "vf" || from == "vt" || from == "asystole" || from == "pea") " (ROSC)" else ""
+        val opts = listOf(Pair("stay", fmt("Resta in %s", CtlRhythmName(from).lowercase())), Pair("sinus", "Sinusale" + rosc), Pair("sinus_tachycardia", "Tachicardia sinusale" + rosc),
                           Pair("vf", "Fibrillazione ventricolare"), Pair("asystole", "Asistolia"), Pair("pea", "PEA"), Pair("other", "Altro ritmo…"))
         val bw = (W - 40 - 2 * 8) / 3; var i = 0; val m = this.m
         for (o in opts) {
@@ -2395,6 +2397,15 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
 
     // MARK: - Sala in diretta (ANDROID, sala 22/11)
 
+    // ANDROID (notte 01/12): tasto «Indietro» del tablet. Prima chiudeva sempre l'app del controller: anche con il piano di
+    // debriefing o l'editor di uno scenario aperti (modifiche non salvate perse) e con la «Sala» in diretta. Ora: editor e
+    // debriefing restano (si chiudono con i loro tasti), la «Sala» si chiude come con «Chiudi la sala»; altrimenti come prima.
+    fun handleBack(): Boolean {
+        val p = presentedViewController
+        if (p is CtlScenarioEditor || p is CtlDebriefView) return true
+        if (p == null && sel == "sala") { sala.stopAll(); sel = "hr"; refresh(); return true }
+        return false
+    }
     private fun openSala() { sel = if (sel == "sala") "hr" else "sala"; if (sel == "sala") sala.retryVideo(); refresh() }      // ANDROID (fix analisi 22/11, BUG-06)
 
     private fun styleSala() {
@@ -3173,6 +3184,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     // dentro i limiti del NUOVO contenuto e della NUOVA altezza (il piede cambia altezza da tab a tab). Prima restava quello vecchio:
     // con un elenco più corto il contenuto finiva sopra il bordo, tagliato, e non si poteva più scorrere.
     private var leftResetTop = false
+    private var lastRunKey: String? = null
     private fun fixLeftScroll(contentH: Double, keep: Double) {
         leftScroll.contentSize = CGSizeMake(LW, contentH)
         val maxY = max(0.0, contentH - leftScroll.bounds.height)
@@ -3230,6 +3242,11 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         if (leftSeg.selectedSegmentIndex == 3) { refreshStoria(); return }      // ANDROID (storia sim 22/11)
         val run = m.scenario ?: emptyMap()
         val active = BoolOf(run["active"])
+        // ANDROID (notte 01/12): quando uno scenario parte o finisce (da qui, dalla regia o dopo un riavvio) l'elenco cambia natura
+        // (scenari ↔ fasi): la riga aperta e lo scorrimento di prima aprivano la fase con lo stesso numero dello scenario scelto
+        // («Vai a questa fase» della fase 4) e lasciavano la fase 1 fuori vista. Si riparte chiusi e dall'alto.
+        val runKey = if (active) Desc(run["id"]) else ""
+        if (runKey != lastRunKey) { if (lastRunKey != null) { open = -1; leftResetTop = true }; lastRunKey = runKey }
         // si ricostruisce solo quando cambia qualcosa che si vede (non a ogni lettura dello stato)
         val sig = if (scen) fmt("S|%d|%s|%s|%d|%d|%s|%d", if (active) 1 else 0, Desc(run["id"]), Desc(run["phase"]), open, m.scenarios?.hashCode() ?: 0, if (m.scenarios != null) "y" else "n", if (CACurrentMediaTime() < endArmed) 1 else 0)
                   else fmt("T|%d|%s|%d|%d", open, lastState, custom.size, if (showExtra) 1 else 0)

@@ -223,6 +223,33 @@ class CtlDebriefView(val model: CtlModel, val archive: Map<String, Any?>? = null
         val p = v.convertPoint(CGPointMake(0, v.bounds.size.height), view)
         val up = Math.max(0.0, p.y - 360)
         if (up > 0 && view.frame.y != -up) view.frame = CGRectMake(0, -up, view.frame.size.width, view.frame.size.height)
+        if (up > 0 && v is UITextField) watchKeyboard(v)
+    }
+    // ANDROID (notte 01/12): tastiera chiusa con «Indietro» (o col tasto che la abbassa): il campo restava attivo e il piano
+    // restava alzato (in alto «Chiudi» tagliato, in basso spuntava la barra del controller) fino a un tocco fuori dai campi.
+    // Finché il piano è alzato si guarda se la tastiera c'è ancora (area visibile della finestra); se non c'è, si chiude tutto.
+    private var kbWatch = 0
+    private fun watchKeyboard(t: UITextField) {
+        val id = ++kbWatch; var seen = false
+        fun tick() {
+            if (id != kbWatch || view.frame.y == 0.0) return
+            val open = keyboardHeight(t) > 0
+            if (open) seen = true
+            else if (seen) { endEditingAll(); unlift(); return }
+            Uk.after(0.3) { tick() }
+        }
+        Uk.after(0.3) { tick() }
+    }
+    // con adjustNothing l'area visibile della finestra non cambia: si chiede l'altezza della tastiera a InputMethodManager
+    // (metodo nascosto ma ammesso fino ad Android 10); se non c'è, l'area visibile come ripiego
+    private fun keyboardHeight(t: UITextField): Int {
+        try {
+            val imm = Uk.ctx.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+            val mt = imm.javaClass.getMethod("getInputMethodWindowVisibleHeight")
+            return (mt.invoke(imm) as? Int) ?: 0
+        } catch (_: Throwable) {}
+        val root = t.editText.rootView; val r = android.graphics.Rect(); root.getWindowVisibleDisplayFrame(r)
+        return if (root.height > 0) Math.max(0, root.height - r.bottom - root.height / 5) else 0
     }
     private fun unlift() { if (view.frame.y != 0.0) view.frame = CGRectMake(0, 0, view.frame.size.width, view.frame.size.height) }
     private fun endEditingAll() { for (f in teamFields) if (f.isFirstResponder) f.resignFirstResponder(); titleField?.let { if (it.isFirstResponder) it.resignFirstResponder() } }

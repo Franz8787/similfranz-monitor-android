@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- servizio che filtra il solo tasto Home (due pressioni per uscire dal monitor): non riceve eventi dello schermo -->
+<!-- servizio che filtra i tasti Home, Indietro e App recenti (processo «:tasti»): non riceve eventi dello schermo -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeViewClicked"
     android:packageNames="it.simulafranz.monitor.nessuno"

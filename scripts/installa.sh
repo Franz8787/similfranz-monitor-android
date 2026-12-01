@@ -18,6 +18,17 @@ if [ "$APP" = monitor ]; then
   # «Sala» (audio e video in diretta per il controller): si apre solo quando lo chiedi tu dalla regia
   adb shell pm grant $PKG android.permission.CAMERA || true
   adb shell pm grant $PKG android.permission.RECORD_AUDIO || true
+  # tasti del guscio: con questo permesso l'app attiva il servizio dei tasti e lo rimette da sola se Android lo toglie
+  # (Android 9 lo fa a ogni «Termina» dell'app). Resta negli aggiornamenti. «Blocca schermo» e la disattivazione dei
+  # tasti: scripts/tasti-guscio.sh attiva|disattiva
+  adb shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS || true
+  SVC=$PKG/$PKG.SFTastiService
+  ora="$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')"; [ "$ora" = null ] && ora=""
+  senza="$(echo "$ora" | tr ':' '\n' | grep -v -F "$SVC" | grep -v -F "$PKG/.SFTastiService" | grep -v '^$' | paste -sd: - || true)"
+  adb shell settings put secure enabled_accessibility_services "${senza:+$senza:}$SVC" || true
+  adb shell settings put secure accessibility_enabled 1 || true
+  adb shell dumpsys deviceidle whitelist +$PKG >/dev/null 2>&1 || true      # fuori dall'ottimizzazione della batteria
+  adb shell cmd appops set $PKG RUN_IN_BACKGROUND allow >/dev/null 2>&1 || true
 else
   # Storia Sim: i PDF vanno in Documenti/Storia Sim
   adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE || true

@@ -119,7 +119,7 @@ class MainActivity : Activity() {
     }
 
     // ANDROID (menu layout a tema 22/11): Indietro chiude il pannello CtlSheet aperto (come faceva l'AlertDialog di sistema)
-    @Deprecated("Activity.onBackPressed") override fun onBackPressed() { if (CtlSheet.handleBack()) return; super.onBackPressed() }
+    @Deprecated("Activity.onBackPressed") override fun onBackPressed() { if (CtlSheet.handleBack()) return; if (::vc.isInitialized && vc.handleBack()) return; super.onBackPressed() }
     override fun onNewIntent(intent: Intent?) { super.onNewIntent(intent); setIntent(intent); handleIntent(intent) }
 
     // application:openURL: — simulafranz-controller://<comando>?a=b

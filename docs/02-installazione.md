@@ -49,14 +49,18 @@ Per controllare il cuore del simulatore: `cd monitor && ./gradlew :core-tests:ru
 ## Dopo l'installazione
 
 - **Tasti del guscio (consigliato se usi il guscio).** Sul monitor puoi attivare ACCENSIONE, CARICA e SCARICA dai tasti
-  fisici, l'uscita alla Home solo con tre pressioni e l'icona «Blocca schermo». Dal computer, con il tablet del monitor collegato:
+  fisici, l'uscita alla Home solo con tre pressioni rapide (ognuna entro circa mezzo secondo dalla precedente) e l'icona
+  «Blocca schermo». Dal computer, con il tablet del monitor collegato:
   ```bash
   scripts/tasti-guscio.sh attiva       # per toglierli: scripts/tasti-guscio.sh disattiva
   ```
   Senza computer si attivano dalle Impostazioni del tablet: i passi sono nella
   [guida al monitor](monitor.md#tasti-fisici-del-tablet-e-schermo). Sono due permessi di Android (un servizio di
   accessibilità che guarda solo tre tasti e l'amministratore del dispositivo per il solo blocco dello schermo): il
-  progetto non raccoglie e non invia dati.
+  progetto non raccoglie e non invia dati. Attivandoli dal computer (anche con `scripts/installa.sh monitor`) l'app riceve
+  anche il permesso di **riattivare da sola** il servizio dei tasti, che Android 9 spegne ogni volta che l'app viene
+  terminata; dal tablet questo permesso non si può dare, e se il servizio manca compare l'avviso «Tasti del guscio NON
+  attivi» con il pulsante per riattivarlo.
 - Facoltativo: [dedica il tablet alla simulazione](ottimizzazione.md) disattivando le app che non servono.
 - Collega i due tablet e prova uno scenario: [guida all'uso](03-uso.md).
 
@@ -68,6 +72,7 @@ Per controllare il cuore del simulatore: `cd monitor && ./gradlew :core-tests:ru
 | Il controller non trova il monitor | Wi-Fi® acceso su entrambi (non serve una rete), permesso di posizione concesso, app del monitor aperta |
 | `adb` non vede il tablet | cavo dati (non solo ricarica), Debug USB attivo, «Consenti» sul tablet |
 | Le tracce scattano | chiudi le altre app; vedi [ottimizzazione](ottimizzazione.md) |
+| «Tasti del guscio NON attivi: Home esce dal monitor» | tocca **Accessibilità** e riattiva «similFranz: tasti del monitor», oppure dal computer `scripts/tasti-guscio.sh attiva` (da lì in poi si riattiva da solo) |
 | La voce del DAE non parla | Impostazioni → Gestione generale → Sintesi vocale: installa la voce italiana |
 
 ---

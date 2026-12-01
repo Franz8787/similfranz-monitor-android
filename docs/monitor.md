@@ -73,14 +73,17 @@ suoi tasti. Nel guscio, dall'alto in basso: accensione, carica, scarica.
 
 | Tasto fisico | Con il monitor a schermo |
 |---|---|
-| **Home** | **CARICA**, con una pressione. Per uscire alla schermata Home servono **tre pressioni di fila**: così nessuno esce per sbaglio dalla simulazione. Alla seconda pressione un avviso rosso lo ricorda. |
+| **Home** | **CARICA**, con una pressione. Per uscire alla schermata Home servono **tre pressioni rapide**, ognuna entro circa mezzo secondo dalla precedente: così nessuno esce per sbaglio dalla simulazione. Alla seconda pressione rapida un avviso rosso lo ricorda. |
 | **App recenti** | **SCARICA**, come il tasto a schermo, in tutti i layout. In sincronizzata va tenuto premuto fino all'onda R. |
-| **Indietro** | **ACCENSIONE**: accende e spegne il dispositivo simulato, con una pressione. Con **tre pressioni di fila** apre le app recenti. |
+| **Indietro** | **ACCENSIONE**: accende e spegne il dispositivo simulato, con una pressione. Con **tre pressioni rapide** (ognuna entro circa mezzo secondo dalla precedente) apre le app recenti. |
 
 Il tasto fisico «preme» quello a schermo: lo vedi animarsi come sotto il dito. Accensione e carica partono dopo un
-attimo (circa mezzo secondo), il tempo di capire se stai facendo le tre pressioni. Carica e scarica seguono le
+attimo (circa mezzo secondo), il tempo di capire se stai facendo le tre pressioni. Due pressioni più lente valgono
+come due azioni (per esempio due cariche), e Home e Indietro alternati non si sommano. Carica e scarica seguono le
 stesse regole dei tasti a schermo: a dispositivo spento non fanno nulla, e senza piastre o
-senza cavo la carica viene rifiutata con il suono di errore. Fuori dal monitor i tre tasti tornano quelli di Android.
+senza cavo la carica viene rifiutata con il suono di errore. Nel primo secondo dopo la riaccensione dello schermo i
+tasti non fanno nulla: chi preme Home per riaccenderlo non carica il defibrillatore. Fuori dal monitor, con la schermata
+di blocco e subito dopo l'uscita con tre pressioni i tre tasti tornano quelli di Android.
 
 #### Perché tasti veri
 
@@ -129,10 +132,18 @@ sostituisce l'addestramento sul dispositivo in uso nel tuo servizio.
 
 Sono due permessi di Android. Il servizio dei tasti guarda soltanto i tre tasti fisici e solo mentre il monitor è a
 schermo: non legge lo schermo e non raccoglie dati. «Blocca schermo» è un amministratore del dispositivo con la sola
-facoltà di bloccare lo schermo. Senza il servizio dei tasti resta comunque la scarica dal tasto **Indietro**, senza le altre funzioni. Se i tasti smettono di
-rispondere, controlla che il servizio sia ancora attivo: Android lo disattiva quando l'app viene arrestata dalle
-Impostazioni («Arresto forzato»). Per
-toglierli: `scripts/tasti-guscio.sh disattiva`, oppure dalle stesse voci delle Impostazioni (per disinstallare l'app
+facoltà di bloccare lo schermo. Senza il servizio dei tasti resta comunque la scarica dal tasto **Indietro**, senza le altre funzioni.
+
+**Riattivazione automatica.** Android 9 disattiva il servizio dei tasti ogni volta che l'app viene terminata
+(«Arresto forzato» dalle Impostazioni, ottimizzazione della batteria). Se lo hai attivato dal computer
+(`scripts/tasti-guscio.sh attiva` o `scripts/installa.sh monitor`), l'app ha anche il permesso di rimetterlo da sola:
+all'apertura, a ogni ritorno a schermo, dopo un aggiornamento e all'accensione del tablet. Il permesso resta negli
+aggiornamenti e si perde solo disinstallando. Se invece hai installato e attivato tutto dal tablet, il permesso non c'è:
+quando il servizio manca, in basso a sinistra compare l'avviso **«Tasti del guscio NON attivi: Home esce dal monitor»**
+con il pulsante **Accessibilità**, che porta alla voce da riattivare. Il servizio gira separato dal resto dell'app: se
+l'app si blocca per un momento i tasti restano del monitor, e se si chiude da sola mentre è a schermo viene riaperta.
+
+Per toglierli: `scripts/tasti-guscio.sh disattiva`, oppure dalle stesse voci delle Impostazioni (per disinstallare l'app
 va prima disattivato «Blocca schermo» in **Impostazioni › Sicurezza › Amministratori dispositivo**).
 
 ## 3. Layout ICU

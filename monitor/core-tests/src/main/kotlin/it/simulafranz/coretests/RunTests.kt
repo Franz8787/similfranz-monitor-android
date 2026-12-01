@@ -46,6 +46,8 @@ fun main() {
     run("testMancanti2211", ::testMancanti2211) // ANDROID (funzioni mancanti 22/11): trend, linea arteriosa, PVC, allarmi, ventilato…
     run("testRcpPeriodo2311", ::testRcpPeriodo2311) // ANDROID (BugFix 23/11): periodo RCP del DAE senza compressioni = RCP non in corso
     run("testAudit2611", ::testAudit2611)       // ANDROID (audit 26/11): fix dell'audit pre-release
+    run("testTasti0112", ::testTasti0112)       // ANDROID (tasti 01/12): serie di pressioni dei tasti del guscio (450 ms dalla precedente)
+    run("testNotte0112", ::testNotte0112)       // ANDROID (notte 01/12): bug dei flussi di simulazione (prove sui tablet)
     println("\nTOTALE: $gPass ok, $gFail falliti")
     exitProcess(if (gFail != 0) 1 else 0)
 }

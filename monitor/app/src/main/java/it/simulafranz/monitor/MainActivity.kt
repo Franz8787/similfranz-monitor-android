@@ -176,11 +176,20 @@ class MainActivity : Activity() {
     // ANDROID (audit 26/11, BUG-A3): funzioni date agli oggetti statici, tenute qui per toglierle in onDestroy solo se sono ancora le nostre
     private val onRename: () -> Unit = { republishName() }
     private val askLoc: ((Boolean) -> Unit) -> Unit = { done -> askLocation(done) }
-    private val tShockDown: () -> Unit = { keyShockDown() }
-    private val tShockUp: () -> Unit = { keyShockUp() }
-    private val tHint: (String) -> Unit = { t -> try { monitor.menuToast(t, false, 1.5, alert = true) } catch (e: Exception) {} }
-    private val tPower: () -> Unit = { keyPower() }
-    private val tCharge: () -> Unit = { keyCharge() }
+    // ANDROID (tasti 01/12): azioni dei tasti fisici che arrivano dal processo dei tasti (SFTastiService, ":tasti")
+    private val tAzione: (Int, Long) -> Unit = tAzione@{ az, quando ->
+        val vecchia = android.os.SystemClock.uptimeMillis() - quando > SFTasti.VECCHIA_MS     // app rimasta bloccata: niente azioni in ritardo
+        // ANDROID (tasti 01/12): durante la schermata iniziale i tasti non fanno nulla (niente carica nascosta dietro la schermata)
+        val iniziale = ::monitor.isInitialized && monitor.splashView() != null
+        if (iniziale && az != SFTasti.AZ_SCARICA_SU) { SFLog.log("tasto fisico (servizio): ignorato durante la schermata iniziale"); return@tAzione }
+        SFLog.log("tasto fisico (servizio): " + arrayOf("", "CARICA", "ACCENSIONE", "SCARICA giù", "SCARICA su").getOrElse(az) { "?" } + " dopo " + (android.os.SystemClock.uptimeMillis() - quando) + " ms")
+        when (az) {
+            SFTasti.AZ_CARICA -> if (!vecchia) keyCharge() else SFLog.log("tasto fisico: CARICA scartata (in ritardo)")
+            SFTasti.AZ_ACCENSIONE -> if (!vecchia) keyPower() else SFLog.log("tasto fisico: ACCENSIONE scartata (in ritardo)")
+            SFTasti.AZ_SCARICA_GIU -> if (!vecchia) keyShockDown() else SFLog.log("tasto fisico: SCARICA scartata (in ritardo)")
+            SFTasti.AZ_SCARICA_SU -> keyShockUp()
+        }
+    }
     private val ecgTxSound: (String) -> Unit = { ph -> if (ph == "done") sound.txDone() else if (ph != "cancelled") sound.txProgress() }
     private val ecgTxLayout: () -> String? = { state.stateDictionary()["layout"] as? String }
 
@@ -217,6 +226,7 @@ class MainActivity : Activity() {
         SFLog.sink = { line -> Log.i("SimulaFranz", line) }
         SFLog.directory = cacheDir                                           // <cache>/SimulaFranz_Monitor.log
         prefs = SFAndroidPrefs(this)
+        SFTasti.collega(this)                                                // ANDROID (tasti 01/12): processo dei tasti
         SFIdentity.ensure(prefs)                                             // al primo avvio: sf_device_uid + nome di serie
         ver = bundleVersion()
         SFLog.log(String.format(Locale.US, "avvio similFranz Monitor %s (%s, codice %s, «%s»)", ver, kEdition, SFIdentity.code(), monitorName()))
@@ -473,14 +483,18 @@ class MainActivity : Activity() {
         screenTimer?.invalidate(); screenTimer = NSTimer.scheduledTimerWithTimeInterval(30.0, true) { screenCheck() }
         startServer()
         monitor.viewDidAppear()
-        // ANDROID (guscio 25/11): con il monitor in primo piano Home = CARICA, tre pressioni per uscire (SFTastiService)
-        SFTasti.inFront = true
-        SFTasti.shockDown = tShockDown; SFTasti.shockUp = tShockUp
-        SFTasti.hint = tHint
-        SFTasti.power = tPower
-        SFTasti.charge = tCharge
+        // ANDROID (guscio 25/11): con il monitor in primo piano Home = CARICA, tre pressioni rapide per uscire (SFTastiService)
+        // ANDROID (tasti 01/12): lo stato va al processo dei tasti, le azioni tornano a tAzione
+        SFTasti.azione = tAzione
+        SFTasti.monitorAttivo(true)
+        tastiGuardia(true)                                               // ANDROID (tasti 01/12)
     }
-    override fun onPause() { screenTimer?.invalidate(); screenTimer = null; SFTasti.inFront = false; keyShockUp(); monitor.viewWillDisappear(); crashSave?.save(); super.onPause() }   // ANDROID (funzioni 21/11): + salvataggio per la ripresa
+    // ANDROID (tasti 01/12): se lo schermo si spegne («Spegni lo schermo», tempo scaduto) il monitor resta quello in primo piano:
+    // inFront resta vero, così la prima pressione di Home dopo la riaccensione non esce dal monitor mentre l'attività
+    // non è ancora tornata in onResume (SFTastiService passa comunque i tasti ad Android se c'è la schermata di blocco)
+    override fun onPause() { tastiGuardia(false); screenTimer?.invalidate(); screenTimer = null
+        SFTasti.monitorAttivo(!(try { (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive } catch (e: Exception) { true }))
+        keyShockUp(); monitor.viewWillDisappear(); crashSave?.save(); super.onPause() }   // ANDROID (funzioni 21/11): + salvataggio per la ripresa
     override fun onDestroy() {
         stopServer()
         SFLiveCam.stopAll()                                                  // ANDROID (sala 22/11)
@@ -492,11 +506,7 @@ class MainActivity : Activity() {
         if (::sound.isInitialized) sound.stop()
         if (SFIdentity.onRename === onRename) SFIdentity.onRename = null
         if (SFWifi.shared().requestLocationPermission === askLoc) SFWifi.shared().requestLocationPermission = null
-        if (SFTasti.shockDown === tShockDown) SFTasti.shockDown = null
-        if (SFTasti.shockUp === tShockUp) SFTasti.shockUp = null
-        if (SFTasti.hint === tHint) SFTasti.hint = null
-        if (SFTasti.power === tPower) SFTasti.power = null
-        if (SFTasti.charge === tCharge) SFTasti.charge = null
+        if (SFTasti.azione === tAzione) { SFTasti.azione = null; SFTasti.monitorAttivo(false) }
         if (SFEcg12Tx.sound === ecgTxSound) SFEcg12Tx.sound = null
         if (SFEcg12Tx.currentLayout === ecgTxLayout) SFEcg12Tx.currentLayout = null
         if (SFSideBand.left?.context === this) SFSideBand.left = null
@@ -504,6 +514,55 @@ class MainActivity : Activity() {
         SFLiveCam.detach(this)
         if (Uk.ctx === this) Uk.ctx = applicationContext
         super.onDestroy()
+    }
+
+    // MARK: - Tasti del guscio: il servizio deve restare attivo (ANDROID tasti 01/12, vedi SFTastiGuardia)
+    // A schermo: controllo subito, a ogni modifica dell'impostazione (osservatore) e ogni 5 s. Se non si riesce a
+    // riattivarlo compare un avviso piccolo in basso a sinistra, per chi prepara la sala, con il tasto per le Impostazioni.
+    private var tastiTimer: NSTimer? = null
+    private var tastiAvviso: android.view.View? = null
+    private var tastiNonLegato = 0
+    private val tastiOsservatore = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) { tastiControllo("impostazione cambiata") }
+    }
+    private fun tastiGuardia(on: Boolean) {
+        tastiTimer?.invalidate(); tastiTimer = null
+        try { contentResolver.unregisterContentObserver(tastiOsservatore) } catch (e: Exception) {}
+        if (!on) return
+        try {
+            contentResolver.registerContentObserver(android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, tastiOsservatore)
+            contentResolver.registerContentObserver(android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.ACCESSIBILITY_ENABLED), false, tastiOsservatore)
+        } catch (e: Exception) {}
+        tastiNonLegato = 0
+        tastiControllo("monitor a schermo")
+        tastiTimer = NSTimer.scheduledTimerWithTimeInterval(5.0, true) { tastiControllo("controllo periodico") }
+    }
+    private fun tastiControllo(motivo: String) {
+        val ok = SFTastiGuardia.ripara(this, motivo)
+        // abilitato ma non legato per più di due controlli di fila (~10 s): qualcosa non va, avviso anche qui
+        tastiNonLegato = if (ok && !SFTasti.attivo) tastiNonLegato + 1 else 0
+        tastiMostraAvviso(!ok || tastiNonLegato >= 2)
+    }
+    private fun tastiMostraAvviso(show: Boolean) {
+        val v = tastiAvviso
+        if (!show) { if (v != null) { (v.parent as? android.view.ViewGroup)?.removeView(v); tastiAvviso = null }; return }
+        if (v != null) return
+        val d = resources.displayMetrics.density
+        val box = android.widget.LinearLayout(this)
+        box.orientation = android.widget.LinearLayout.HORIZONTAL; box.gravity = android.view.Gravity.CENTER_VERTICAL
+        box.setPadding((10 * d).toInt(), (4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt())
+        box.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xE0201010.toInt()); cornerRadius = 14 * d; setStroke((1 * d).toInt(), 0xFFB03030.toInt()) }
+        val t = android.widget.TextView(this)
+        t.text = "Tasti del guscio NON attivi: Home esce dal monitor"; t.setTextColor(0xFFFFB0B0.toInt()); t.textSize = 12f
+        val b = android.widget.Button(this)
+        b.text = "Accessibilità"; b.textSize = 12f; b.isAllCaps = false; b.minHeight = 0; b.minimumHeight = 0
+        b.setPadding((10 * d).toInt(), (2 * d).toInt(), (10 * d).toInt(), (2 * d).toInt())
+        b.setOnClickListener { try { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {} }
+        box.addView(t); box.addView(b, android.widget.LinearLayout.LayoutParams(-2, -2).apply { leftMargin = (8 * d).toInt() })
+        val lp = android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM or android.view.Gravity.START)
+        lp.leftMargin = (8 * d).toInt(); lp.bottomMargin = (8 * d).toInt()
+        try { addContentView(box, lp); tastiAvviso = box } catch (e: Exception) {}
     }
 
     // ANDROID: il tasto Indietro non chiude il monitor (non si esce per sbaglio durante la simulazione)
@@ -636,7 +695,7 @@ class MainActivity : Activity() {
                 "accensione" -> keyPower()
                 "carica" -> keyCharge()
                 "scarica" -> { keyShockDown(); Uk.after((kv["ms"]?.toDoubleOrNull() ?: 500.0) / 1000.0) { keyShockUp() } }
-                "avviso" -> SFTasti.hint?.invoke("Premi ancora Home per uscire dal monitor")
+                "avviso" -> { val t = "Premi ancora Home per uscire dal monitor"; if (!SFTasti.avviso(t)) monitor.menuToast(t, false, 1.5, alert = true) }
             }
             return true
         }

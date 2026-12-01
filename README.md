@@ -22,6 +22,8 @@ Pagina del progetto: https://franz8787.github.io/similfranz-monitor-android/
 4. Sul controller tocca il monitor nell'elenco e scrivi il PIN: il collegamento è diretto, basta il Wi-Fi® acceso su entrambi.
 5. Tutti i dettagli (installazione dal computer, tasti del guscio, problemi): [docs/02-installazione.md](docs/02-installazione.md).
 
+Che cosa cambia da una versione all'altra, e perché: [registro delle versioni](CHANGELOG.md).
+
 ## Che cosa fa
 
 ### Il monitor (primo tablet)
@@ -34,7 +36,7 @@ Pagina del progetto: https://franz8787.github.io/similfranz-monitor-android/
   l'istruttore risponde dalla regia («centralizzare» o «non centralizzare» il paziente) e la risposta compare sul monitor.
 - **In mano è un defibrillatore, non un tablet.** I tasti fisici del tablet diventano **ACCENSIONE**, **CARICA** e
   **SCARICA**, su tutti i layout. A ogni scarica senti il «cia-clack» dei relè e una **vibrazione**; nel pacing, una vibrazione lieve a
-  ogni impulso. Per uscire alla Home servono tre pressioni: nessuno esce per sbaglio dalla simulazione.
+  ogni impulso. Per uscire alla Home servono tre pressioni rapide: nessuno esce per sbaglio dalla simulazione.
 - **Carica e scarica con gli occhi sulla scena.** Chi defibrilla guarda il paziente e la squadra, non il dispositivo:
   dichiara la carica, controlla che nessuno tocchi, e il dito trova il tasto al tatto. Su un vetro liscio per premere
   bisogna guardare lo schermo, e i simulatori di monitor che conosciamo, sia quelli venduti come dispositivo sia le

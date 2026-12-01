@@ -7,7 +7,7 @@
 //
 // REGOLA DI RIPRISTINO (all'avvio, una volta sola, prima che parta il server):
 //  - il salvataggio ha meno di 30 minuti (orologio del tablet; un salvataggio «dal futuro» non vale), e
-//  - lo scenario era IN CORSO: dispositivo del partecipante acceso e scenario non terminato (end_scenario).
+//  - lo scenario era IN CORSO: dispositivo del partecipante acceso O scenario avviato («Avvia»), e non terminato (end_scenario).
 //    Dopo «Azzera» il dispositivo è spento: il salvataggio successivo lo dice e all'avvio non si ripristina niente.
 //    Uno scenario in pausa ma acceso si ripristina (in pausa).
 // Prima del ripristino il file si rinomina in ripresa.json.in-corso: se il ripristino stesso facesse chiudere l'app,
@@ -28,7 +28,10 @@ class SFCrashSave(dir: File, private val state: SimulationState, private val sce
     private var lastSaveAt = 0L
     private var lastInProgress: Boolean? = null
 
-    private fun inProgress(): Boolean { val s = state.snapshot(); return s.devicePowered && !s.scenarioEnded }
+    // ANDROID (notte 01/12): «in corso» anche a dispositivo spento se lo scenario è stato avviato («Avvia», 22/11): prima un crash
+    // con il monitor non ancora acceso dai partecipanti (arrivo del paziente) azzerava tutto (timer a 00:00 «PRONTO», parametri
+    // e RCP dell'istruttore persi). PRONTO (non avviato) e dopo «Azzera» resta come prima: niente da ripristinare.
+    private fun inProgress(): Boolean { val s = state.snapshot(); return (s.devicePowered || s.scenarioStarted) && !s.scenarioEnded }
 
     // chiamata ogni secondo (timer del registro in MainActivity)
     fun tick() {

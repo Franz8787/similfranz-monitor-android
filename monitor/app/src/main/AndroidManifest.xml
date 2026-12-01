@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- server HTTP locale e Bonjour -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- vibrazione a ogni scarica erogata -->
@@ -19,6 +20,10 @@
     <!-- ANDROID (audit 26/11, PUL-F11): il permesso CAMERA implica la fotocamera posteriore: non è richiesta -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- ANDROID (tasti 01/12): Android 9 toglie il servizio dei tasti a ogni «Termina» dell'app; con questo permesso (dato via adb:
+         pm grant it.simulafranz.monitor android.permission.WRITE_SECURE_SETTINGS) l'app lo rimette da sola (SFTastiGuardia) -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:label="@string/app_name_long"
         android:icon="@mipmap/ic_launcher"
@@ -69,9 +74,11 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
-        <!-- tasto Home con due pressioni mentre il monitor è a schermo (va attivato in Impostazioni › Accessibilità) -->
+        <!-- tasti Home, Indietro e App recenti del guscio mentre il monitor è a schermo (va attivato in Impostazioni › Accessibilità) -->
+        <!-- ANDROID (tasti 01/12): processo a parte («:tasti»): decide subito anche se l'app è bloccata; l'app gli parla con SFTastiPonte -->
         <service
             android:name=".SFTastiService"
+            android:process=":tasti"
             android:exported="true"
             android:label="@string/doppio_home"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
@@ -80,5 +87,13 @@
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/tasti_service" />
         </service>
+        <service android:name=".SFTastiPonte" android:process=":tasti" android:exported="false" />
+        <!-- ANDROID (tasti 01/12): all'accensione del tablet e dopo un aggiornamento rimette il servizio dei tasti (se ha il permesso) -->
+        <receiver android:name=".SFTastiRiavvio" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

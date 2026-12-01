@@ -210,18 +210,20 @@ internal fun MonitorViewController.menuToast(text: String, ok: Boolean, seconds:
     val w = minOf(maxOf(520.0, host.bounds.width - 240.0), 60.0 + UkText.size(text, UIFont.boldSystemFontOfSize(17)).width)
     // ANDROID (audit 21/11): due avvisi insieme (es. uno si scollega e un altro si collega nello stesso giro) si
     // sovrapponevano nello stesso punto e non si leggevano: ora si impilano, uno sotto l'altro
+    // ANDROID (tasti 01/12): l'avviso rosso dei tasti fisici sostituisce quello di prima (non si impila) e compare subito, senza dissolvenza
+    if (alert) for (o in host.subviews.filter { it.uiTag == SF_TOAST_TAG + 1 }) o.removeFromSuperview()
     val busy = host.subviews.count { it.uiTag == SF_TOAST_TAG }
     val t = UILabel(CGRectMake(Math.floor((host.bounds.width - w) / 2), 10.0 + 48.0 * busy, w, 40))
-    t.uiTag = SF_TOAST_TAG
+    t.uiTag = if (alert) SF_TOAST_TAG + 1 else SF_TOAST_TAG
     t.text = text; t.textAlignment = NSTextAlignmentCenter; t.font = UIFont.boldSystemFontOfSize(17)
     t.textColor = if (ok) MM_GREEN else MM_TEXT
     t.backgroundColor = UIColor.colorWithWhite(0.06, 0.90); t.layer.cornerRadius = 20.0; t.clipsToBounds = true
     t.layer.borderWidth = 1.0; t.layer.borderColor = UIColor.colorWithWhite(1, 0.18)
     // avviso rosso (uscita dal monitor): fondo rosso pieno e testo bianco, ben visibile
     if (alert) { t.textColor = UIColor.whiteColor; t.backgroundColor = UIColor.colorWithRed(0.78, 0.10, 0.10, 0.96); t.layer.borderColor = UIColor.colorWithRed(1.0, 0.55, 0.55, 0.9); t.layer.borderWidth = 2.0 }
-    t.alpha = 0f; t.userInteractionEnabled = false
+    t.alpha = if (alert) 1f else 0f; t.userInteractionEnabled = false
     host.addSubview(t)
-    UIView.animateWithDuration(0.25, { t.alpha = 1f })
+    if (!alert) UIView.animateWithDuration(0.25, { t.alpha = 1f })
     Uk.after(seconds) { UIView.animateWithDuration(0.4, { t.alpha = 0f }) { t.removeFromSuperview() } }
 }
 
