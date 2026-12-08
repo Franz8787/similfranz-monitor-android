@@ -94,7 +94,7 @@ targhetta. Il labbro dei contorni entra nello scasso del tasto e li centra. Rest
 | scocca | PLA | 234 × 169 × 86 | **sì, solo "dal piatto"**: servono sotto la battuta dello sportello (≈20 cm²) |
 | maniglia | PLA | 179 × 37 × 24 | no |
 | sportello | PLA | 92 × 58 × 6 | no |
-| borsa posteriore | TPU 95A (consigli di stampa nel [guscio iPad®](https://github.com/Franz8787/similfranz-monitor/blob/main/stampa3d/STAMPA_TASCHE_TPU.md)) | 190 × 59 × 68 | no |
+| borsa posteriore | TPU 95A (consigli di stampa in [STAMPA_TASCHE_TPU.md](STAMPA_TASCHE_TPU.md)) | 190 × 59 × 68 | no |
 | coperchio borsa | TPU 95A | 190 × 46 × 10 | no |
 | contorni dei tasti **v3** (3 file `tab_contorno_…_v3.stl`) | PLA colorato, **ugello 0,2 mm**, strati da 0,1 mm | 23,5 × 22,3 × 1,2 | no (faccia a vista sul piatto) |
 | targhetta **v1** (`tab_targhetta_v1.stl`) | PLA chiaro, **ugello 0,2 mm**, strati da 0,1 mm | 46 × 12,5 × 0,6 | no (faccia a vista sul piatto) |
