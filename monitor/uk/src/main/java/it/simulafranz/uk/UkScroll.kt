@@ -262,7 +262,7 @@ open class UITableViewCell(val style: Int = UITableViewCellStyleDefault, val reu
     var layoutMargins = UIEdgeInsets()
     var preservesSuperviewLayoutMargins = true
     internal var separatorColor: UIColor? = null
-    internal var row = -1
+    var row = -1; internal set
     init { contentView.userInteractionEnabled = false; addSubview(contentView); backgroundColor = UIColor.clearColor }
     override fun layoutSubviews() { contentView.frame = bounds }
     open fun prepareForReuse() {}
@@ -496,6 +496,7 @@ open class UIViewController {
 
     fun presentViewController(vc: UIViewController, animated: Boolean, completion: (() -> Unit)? = null) {
         val parent = view.superview ?: host ?: return
+        UkTraccia.schermata("apre " + vc.javaClass.simpleName, null)          // ANDROID (registro tecnico 13/12)
         presentedViewController = vc; vc.presentingViewController = this
         val v = vc.view
         v.frame = CGRect(0.0, if (animated) designHeight else 0.0, designWidth, designHeight)
@@ -510,6 +511,7 @@ open class UIViewController {
     fun dismissViewControllerAnimated(animated: Boolean, completion: (() -> Unit)? = null) {
         val target = presentedViewController ?: this
         val from = target.presentingViewController ?: return
+        UkTraccia.schermata("chiude " + target.javaClass.simpleName, null)    // ANDROID (registro tecnico 13/12)
         target.presentedViewController?.let { it.dismissViewControllerAnimated(false) }
         val v = target.view
         target.viewWillDisappear(animated)

@@ -95,6 +95,7 @@ class CtlScenarioEditor(scenario: Map<String, Any?>?, currentBlock: Map<String, 
     }
 
     override fun viewDidLoad() {
+        view.sfTestoLibero = true            // ANDROID (registro tecnico 13/12): testi dell'utente: nel registro tecnico solo gli id dei tasti
         super.viewDidLoad()
         view.backgroundColor = CTL_BG
         val W = CTL_W                                                       // ANDROID (BugFixController 3): tela larga

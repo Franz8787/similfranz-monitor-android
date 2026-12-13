@@ -16,6 +16,8 @@ import android.view.accessibility.AccessibilityEvent
 // «indietro» = ACCENSIONE (tre pressioni rapide = app recenti), Home = CARICA (tre pressioni rapide = schermata Home),
 // per non uscire per sbaglio dalla simulazione. Un'app normale non riceve il tasto Home: lo vede solo un servizio di accessibilità che filtra i tasti.
 // Il servizio guarda SOLO i tre tasti fisici e solo con il monitor a schermo; non legge lo schermo e non raccoglie nulla.
+// ANDROID (13/12): unica eccezione, le finestre dell'installatore di Android durante un aggiornamento comandato dal controller
+// (SFConfermaInstalla.kt).
 // Va attivato una volta: Impostazioni › Accessibilità › Servizi installati › «similFranz: tasti del monitor».
 object SFTasti {
     // ANDROID (tasti 01/12): il servizio dei tasti gira in un processo a parte (":tasti", vedi SFTastiService e SFTastiPonte):
@@ -137,7 +139,12 @@ object SFTastiGuardia {
 
 /** accensione del tablet e aggiornamento dell'app: rimette il servizio dei tasti (vedi SFTastiGuardia) */
 class SFTastiRiavvio : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent?) { SFTastiGuardia.ripara(context, intent?.action ?: "ricevitore") }
+    override fun onReceive(context: Context, intent: Intent?) {
+        SFTastiGuardia.ripara(context, intent?.action ?: "ricevitore")
+        // ANDROID (aggiornamento con un clic 13/12): dopo un aggiornamento chiesto dal menu il monitor si riapre da solo
+        if (intent?.action == Intent.ACTION_MY_PACKAGE_REPLACED && it.simulafranz.uk.SFUpdater.shouldRestartAfterReplace(context))
+            try { context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {}
+    }
 }
 
 // =====================================================================================================================
@@ -204,7 +211,9 @@ class SFTastiPonte : android.app.Service() {
 
 class SFTastiService : AccessibilityService() {
     private val h = android.os.Handler(Looper.getMainLooper())
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    // ANDROID (aggiornamento di monitor e controller 13/12): arrivano solo gli eventi dell'installatore di Android
+    // (packageNames del servizio): conferma di «Installa» per un aggiornamento comandato dal controller, con i controlli di SFConfermaInstalla
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) { if (event != null) try { SFConfermaInstalla.evento(this, event) } catch (e: Exception) {} }
     override fun onInterrupt() {}
     override fun onServiceConnected() {
         super.onServiceConnected(); SFTastiStato.servizio = this; SFTastiStato.servizioCambiato()

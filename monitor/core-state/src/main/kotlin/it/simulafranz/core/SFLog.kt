@@ -20,6 +20,9 @@ object SFLog {
     /** ANDROID: nome del file (il controller usa "SimulaFranz_Controller.log") e prefisso delle righe di sistema */
     @Volatile var fileName: String = "SimulaFranz_Monitor.log"
     @Volatile var prefix: String = "[SimulaFranz] "
+    /** ANDROID (registro tecnico 13/12): ogni riga passa anche di qui (senza prefisso); l'app ne copia alcune nel registro
+     *  tecnico (SFRegistro.daDiagnostico, solo prefissi scelti) */
+    @Volatile var tap: ((String) -> Unit)? = null
 
     private val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
     private val q: ExecutorService = Executors.newSingleThreadExecutor { r ->
@@ -28,6 +31,7 @@ object SFLog {
 
     fun log(msg: String) {
         sink?.invoke(prefix + msg)
+        try { tap?.invoke(msg) } catch (e: Exception) {}
 
         val dir = directory ?: return
         val path = File(dir, fileName)

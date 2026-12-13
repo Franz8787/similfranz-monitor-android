@@ -12,3 +12,5 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+// ANDROID (registro tecnico 13/12): SFRegistro (cuore, Kotlin puro) per il registro tecnico di monitor e controller
+dependencies { implementation(project(":core-state")) }

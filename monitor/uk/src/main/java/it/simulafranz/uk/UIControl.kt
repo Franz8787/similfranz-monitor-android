@@ -60,7 +60,9 @@ open class UIControl(frame: CGRect = CGRect()) : UIView(frame) {
     override fun touchesEnded(p: CGPoint) {
         if (!tracking) return
         tracking = false; highlighted = false
-        sendActionsForControlEvents(if (near(p)) UIControlEventTouchUpInside else UIControlEventTouchUpOutside)
+        val dentro = near(p)
+        if (dentro) UkTraccia.tocco(this)          // ANDROID (registro tecnico 13/12): ogni tocco su un controllo, prima dell'azione
+        sendActionsForControlEvents(if (dentro) UIControlEventTouchUpInside else UIControlEventTouchUpOutside)
     }
     override fun touchesCancelled(p: CGPoint) {
         if (!tracking) return

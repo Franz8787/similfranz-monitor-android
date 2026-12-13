@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- API del monitor (HTTP) sulla rete Wi-Fi Direct creata dal monitor -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- ANDROID (aggiornamento con un clic 13/12): «Aggiornamenti del controller» installa l'APK scaricato (Android chiede sempre conferma) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- ANDROID (affordance 22/11, CTL-15): risposta tattile ai comandi -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -42,6 +44,12 @@
                 <data android:scheme="simulafranz-controller" />
             </intent-filter>
         </activity>
+        <!-- ANDROID (aggiornamento con un clic 13/12): dopo un aggiornamento chiesto dall'app il controller si riapre da solo -->
+        <receiver android:name=".CtlRiavvio" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- ANDROID (storia sim 22/11): cartella «Storia Sim» sulla schermata Home: elenco dei PDF, visore, Condividi.
              Icona e compito propri (taskAffinity), così dalla Home non si apre la regia. -->
         <activity

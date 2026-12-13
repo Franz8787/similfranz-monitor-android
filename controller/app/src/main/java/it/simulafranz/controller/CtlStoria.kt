@@ -135,7 +135,33 @@ class CtlStoria(val m: CtlModel) {
         cache = null; rev++
     }
     @Suppress("UNCHECKED_CAST")
-    fun load(id: String): Map<String, Any?>? = try { Json.parseOrNull(fileOf(id).readText(Charsets.UTF_8)) as? Map<String, Any?> } catch (x: Exception) { null }
+    fun load(id: String): Map<String, Any?>? = try { (Json.parseOrNull(fileOf(id).readText(Charsets.UTF_8)) as? Map<String, Any?>)?.let { energieVere(it) } } catch (x: Exception) { null }
+
+    // ANDROID (01/12, decisione dell'utente): le simulazioni salvate prima della 0.2.1 riportano per ogni scarica l'energia
+    // selezionata subito dopo (DAE: «300 J» per una scarica da 200 J). Il testo della voce del registro («Shock 2: 200 J (DAE)»)
+    // ha sempre quella vera: all'apertura il riepilogo si corregge da lì, la k-esima scarica con la k-esima voce «shock».
+    private val reShock = Regex("""^Shock \d+: (\d+) J""")
+    @Suppress("UNCHECKED_CAST")
+    fun energieVere(rec: Map<String, Any?>): Map<String, Any?> {
+        val sum = rec["summary"] as? Map<String, Any?> ?: return rec
+        val shocks = sum["shocks"] as? List<Map<String, Any?>> ?: return rec
+        val vere = ((rec["entries"] as? List<Map<String, Any?>>) ?: emptyList()).filter { it["tag"] == "shock" }
+            .map { reShock.find((it["text"] as? String) ?: "")?.groupValues?.get(1)?.toLongOrNull() }
+        if (vere.size != shocks.size) return rec
+        var cambiato = false
+        val nuove = shocks.mapIndexed { k, x ->
+            val j = vere[k]; val prima = (x["energy_j"] as? Number)?.toLong()
+            if (j != null && j != prima) { cambiato = true; LinkedHashMap(x).apply { this["energy_j"] = j } } else x
+        }
+        if (!cambiato) return rec
+        val ns = LinkedHashMap(sum); ns["shocks"] = nuove
+        val out = LinkedHashMap(rec); out["summary"] = ns
+        out["entries"] = ((rec["entries"] as? List<Map<String, Any?>>) ?: emptyList()).map { e ->
+            val j = if (e["tag"] == "shock") reShock.find((e["text"] as? String) ?: "")?.groupValues?.get(1)?.toLongOrNull() else null
+            if (j != null && j != (e["energy_j"] as? Number)?.toLong()) LinkedHashMap(e).apply { this["energy_j"] = j } else e
+        }
+        return out
+    }
 
     private var cache: List<Map<String, Any?>>? = null
     /** simulazioni salvate in questo tablet, più recenti prima (record completi, con _local) */
@@ -144,7 +170,7 @@ class CtlStoria(val m: CtlModel) {
         cache?.let { return it }
         val out = ArrayList<Map<String, Any?>>()
         for (f in localDir.listFiles() ?: emptyArray()) if (f.name.endsWith(".json"))
-            (try { Json.parseOrNull(f.readText(Charsets.UTF_8)) as? Map<String, Any?> } catch (x: Exception) { null })?.let { if (it["id"] is String) out.add(it) }
+            (try { Json.parseOrNull(f.readText(Charsets.UTF_8)) as? Map<String, Any?> } catch (x: Exception) { null })?.let { if (it["id"] is String) out.add(energieVere(it)) }
         out.sortByDescending { (it["saved_w"] as? Number)?.toDouble() ?: 0.0 }
         cache = out; return out
     }

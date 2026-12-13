@@ -427,6 +427,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     // MARK: - Costruzione
 
     override fun viewDidLoad() {
+        Uk.after(15.0) { startUpdates() }      // ANDROID (aggiornamento con un clic 13/12)
         super.viewDidLoad()
         view.backgroundColor = CTL_BG
         val W = this.W; val H = this.H                                   // ANDROID (BugFixController 3): tela larga
@@ -640,6 +641,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         view.addSubview(leftSeg)
         val card = CtlCard(CGRectMake(8, LEFTY, LW, LEFTH)); view.addSubview(card)
         leftScroll = CtlScrollView(CGRectMake(0, 0, LW, LEFTH))
+        leftScroll.sfTestoLibero = true      // ANDROID (registro tecnico 13/12): nomi di stati, scenari, voci e simulazioni: nel registro solo gli id
         leftScroll.indicatorStyle = UIScrollViewIndicatorStyleWhite
         card.addSubview(leftScroll)
         leftFooter = UIView(CGRectMake(0, LEFTH, LW, 0)); leftFooter.backgroundColor = CTL_CARD
@@ -2991,9 +2993,275 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         Uk.after(0.15) { me.openDebrief(true) }      // dopo la chiusura dell'avviso di conferma
     }
 
+    // ANDROID (aggiornamento con un clic 13/12): stessa logica del monitor (SFNetUpdate nel modulo uk). Collegato a un monitor
+    // il controller non ha internet: i file passano dal monitor (ponte /api/v1/update); da solo legge GitHub direttamente.
+    private val upd: SFUpdater by lazy {
+        val c = Uk.ctx.applicationContext; val ed = if (CTL_EDITION_TAG.isEmpty()) "pubblica" else "privata"
+        SFUpdater.token(c)
+        SFUpdater(c, "controller", ed, {
+            if (m.link.state == SFLinkConnected) SFRelaySource { path -> m.link.openStream(path, m.liveHeaders(), 40000) }
+            else SFGitHubSource(kCtlUpdateRepo, if (ed == "privata") SFUpdater.token(c) else null)
+        }, { val p = m.state?.get("scenario_phase") as? String; m.link.state == SFLinkConnected && (p == "running" || p == "paused") })
+    }
+    private var updStarted = false
+    /** una volta, quando la regia è a schermo: esito dell'ultimo aggiornamento e controllo da solo (al più uno al giorno) */
+    fun startUpdates() {
+        if (updStarted) return; updStarted = true
+        upd.onChange = { updChanged() }
+        if (SFUpdater.takeJustUpdated(Uk.ctx)) Uk.after(4.0) { flashInfo("Controller aggiornato alla versione " + CtlVersionShown(), 6.0) }
+        fun auto() { upd.check(false); Uk.after(6 * 3600.0) { auto() } }
+        Uk.after(40.0) { auto() }
+        Uk.after(20.0) { checkVersions() }       // ANDROID (aggiornamento di monitor e controller 13/12)
+        // avviso dei 30 giorni (richiesta dell'utente 13/12), se il controllo qui sopra non è riuscito
+        Uk.after(70.0) { upd.staleNotice()?.let { flashInfo(it, 10.0) } }
+    }
+    private var updVeil: UIView? = null
+    /** scaricamento, conferma, installazione: velo scuro a tutto schermo con il testo al centro (il controller non sembra bloccato) */
+    private fun updWorking(title: String?, body: String = "") {
+        updVeil?.removeFromSuperview(); updVeil = null
+        if (title == null) return
+        val v = UIView(view.bounds); v.backgroundColor = UIColor.colorWithWhite(0, 0.88)
+        v.addSubview(UIButton(v.bounds))                               // i tocchi non passano alla regia
+        val sp = UIActivityIndicatorView(UIActivityIndicatorViewStyleWhiteLarge); sp.center = CGPointMake(v.bounds.width / 2, v.bounds.height / 2 - 70); sp.startAnimating(); v.addSubview(sp)
+        val t = UILabel(CGRectMake(40, v.bounds.height / 2 - 30, v.bounds.width - 80, 40)); t.text = title; t.textColor = UIColor.whiteColor
+        t.font = UIFont.boldSystemFontOfSize(28); t.textAlignment = NSTextAlignmentCenter; v.addSubview(t)
+        val b = UILabel(CGRectMake(40, v.bounds.height / 2 + 16, v.bounds.width - 80, 60)); b.text = body; b.textColor = UIColor.colorWithWhite(0.75, 1)
+        b.font = UIFont.systemFontOfSize(19); b.textAlignment = NSTextAlignmentCenter; b.numberOfLines = 2; v.addSubview(b)
+        view.addSubview(v); updVeil = v
+    }
+    private fun openUpdates() { startUpdates(); flashInfo("Controllo degli aggiornamenti…", 3.0); upd.check(true) }
+    private fun updChanged() {
+        if (!upd.working) updWorking(null)
+        val o = upd.offer
+        // ANDROID (aggiornamento di monitor e controller 13/12): passo «controller» dell'aggiornamento di tutti e due
+        if (allStep == "controller") {
+            when (upd.stage) {
+                SFUpdater.Stage.AVAILABLE -> { upd.install(); return }
+                SFUpdater.Stage.UP_TO_DATE -> { allStep = null; allDone(); return }
+                SFUpdater.Stage.ERROR -> { allStep = null; allFailed("Il monitor è alla versione " + (allMonVer ?: "?") + ", il controller no: " + upd.message); return }
+                else -> {}
+            }
+        }
+        when (upd.stage) {
+            SFUpdater.Stage.AVAILABLE -> if (o != null) {
+                val a = CtlSheet.confirm("Aggiornamento disponibile: versione " + o.version, ("Installata: " + CtlVersionShown() + "\n" + o.notes).take(600))
+                a.cancelTitle = "Più tardi"
+                // collegati a un monitor si aggiornano tutti e due, così restano alla stessa versione
+                if (m.link.state == SFLinkConnected) a.addAction(UIAlertAction.actionWithTitle("Aggiorna monitor e controller", UIAlertActionStyleDefault) { Uk.after(0.2) { openUpdatesAll() } })
+                else a.addAction(UIAlertAction.actionWithTitle("Aggiorna ora", UIAlertActionStyleDefault) { upd.install() })
+                a.present()
+            }
+            SFUpdater.Stage.UP_TO_DATE -> CtlSheet.confirm("Il controller è aggiornato", "Versione installata: " + CtlVersionShown() + "\nNon ci sono versioni più nuove.").also { it.cancelTitle = "Chiudi" }.present()
+            SFUpdater.Stage.DOWNLOADING -> updWorking(String.format(Locale.US, "Controller: scaricamento… %d %%", (upd.fraction * 100).toInt()), "Versione " + (o?.version ?: "") + ". Non spegnere il tablet.")
+            SFUpdater.Stage.CONFIRM -> updWorking("Tocca «Installa»", "Nella finestra di Android tocca «Installa».")
+            SFUpdater.Stage.INSTALLING -> updWorking("Installazione in corso…", "Il controller si riavvia da solo tra pochi secondi. Non toccare niente.")
+            SFUpdater.Stage.ERROR -> CtlSheet.confirm("Aggiornamento non riuscito", upd.message).also { it.cancelTitle = "Chiudi" }.present()
+            else -> {}
+        }
+    }
+
+    // MARK: - ANDROID (aggiornamento di monitor e controller 13/12): «Aggiorna monitor e controller»
+    // Una sola voce, perché i due tablet restino alla stessa versione. Passi:
+    //  1. versioni: monitor da /api/v1/health, controller installato, disponibile da latest.json (letto dal monitor, ponte);
+    //  2. MONITOR: POST /api/v1/update/install (solo il controller che comanda); il monitor scarica con la sua internet, controlla
+    //     e installa; la conferma «Installa» la dà il suo servizio dei tasti se attivo (auto_confirm), altrimenti qui si dice
+    //     «Sul monitor tocca «Installa»». Si segue GET /api/v1/update/status;
+    //  3. si aspetta che il monitor torni (il collegamento cade e si rifà da solo) con la versione nuova in /api/v1/health
+    //     (al più kAllWaitS secondi);
+    //  4. CONTROLLER: stesso aggiornamento di sempre (SFUpdater, file dal ponte del monitor), senza altre domande.
+    // Se uno dei due resta indietro lo si dice chiaro: «versioni diverse».
+    private val kAllWaitS = 240.0
+    private var allStep: String? = null          // null, "monitor", "attesa", "controller"
+    private var allMonVer: String? = null        // versione del monitor da raggiungere
+    private var allStepAt = 0.0
+    private var allAsked = false
+
+    private fun allEdition() = if (CTL_EDITION_TAG.isEmpty()) "pubblica" else "privata"
+    private fun scenarioOn(): Boolean { val p = m.state?.get("scenario_phase") as? String; return p == "running" || p == "paused" }
+
+    /** versione del monitor (health) */
+    private fun monitorVersion(done: (String?) -> Unit) {
+        m.link.request("GET", "/api/v1/health", null, null) { st, b -> done(if (st == 200) b?.get("version") as? String else null) }
+    }
+
+    fun openUpdatesAll() {
+        startUpdates()
+        if (m.link.state != SFLinkConnected) {
+            CtlSheet.confirm("Monitor non collegato", "Per aggiornare monitor e controller insieme collegati al monitor.\nSenza monitor puoi aggiornare solo questo controller (serve un Wi-Fi con internet): poi le versioni saranno diverse.")
+                .also { a -> a.cancelTitle = "Chiudi"; a.addAction(UIAlertAction.actionWithTitle("Aggiorna solo il controller", UIAlertActionStyleDefault) { Uk.after(0.2) { openUpdates() } }) }.present()
+            return
+        }
+        if (allStep != null) return
+        updWorking("Controllo delle versioni…", "Il monitor legge l'ultima versione con la sua internet.")
+        val ed = allEdition(); val c = Uk.ctx.applicationContext
+        monitorVersion { mv ->
+            Uk.background {
+                var text: String? = null; var err: String? = null
+                try { text = SFRelaySource { path -> m.link.openStream(path, m.liveHeaders(), 40000) }.manifestText() } catch (e: Throwable) { err = SFNetUpdate.describe(e) }
+                var om: SFUpdateOffer? = null; var oc: SFUpdateOffer? = null
+                if (text != null) try { om = SFNetUpdate.parse(text, "monitor", ed); oc = SFNetUpdate.parse(text, "controller", ed) } catch (e: Throwable) { err = SFNetUpdate.describe(e) }
+                Uk.async {
+                    updWorking(null)
+                    SFRegistro.scrivi(SFRegistro.AGGIORNAMENTO, "monitor e controller: versioni monitor " + (mv ?: "?") + ", controller " + m.appVersionName + ", disponibile " + (om?.version ?: oc?.version ?: "?") + (err?.let { " · $it" } ?: ""))
+                    allSheet(mv, om, oc, err, SFNetUpdate.installedCode(c))
+                }
+            }
+        }
+    }
+
+    private fun allSheet(mv: String?, om: SFUpdateOffer?, oc: SFUpdateOffer?, err: String?, myCode: Int) {
+        val me = this
+        val cv = m.appVersionName
+        val avail = om?.version ?: oc?.version
+        val monNew = om != null && mv != null && SFNetUpdate.compare(om.version, mv) > 0
+        val ctlNew = oc != null && oc.code > myCode
+        val righe = StringBuilder()
+        righe.append("Monitor: ").append(mv ?: "?").append("\nController: ").append(cv).append("\nDisponibile: ").append(avail ?: "—")
+        if (mv != null && mv != cv) righe.append("\n\nAttenzione: le versioni sono diverse.")
+        if (err != null) {
+            righe.append("\n\n").append(err)
+            CtlSheet.confirm("Aggiorna monitor e controller", righe.toString()).also { it.cancelTitle = "Chiudi" }.present(); return
+        }
+        if (!monNew && !ctlNew) {
+            righe.append(if (mv == cv) "\n\nMonitor e controller sono aggiornati." else "\n\nNon ci sono versioni più nuove da installare.")
+            CtlSheet.confirm(if (mv == cv) "Monitor e controller aggiornati" else "Versioni diverse", righe.toString()).also { it.cancelTitle = "Chiudi" }.present(); return
+        }
+        if (scenarioOn()) {
+            righe.append("\n\nC'è uno scenario avviato: terminalo e poi aggiorna.")
+            CtlSheet.confirm("Aggiorna monitor e controller", righe.toString()).also { it.cancelTitle = "Chiudi" }.present(); return
+        }
+        righe.append("\n\n").append(when {
+            monNew && ctlNew -> "Prima si aggiorna il monitor (scarica con la sua internet e si riavvia), poi questo controller. Servono 2-3 minuti."
+            monNew -> "Si aggiorna solo il monitor: il controller è già alla versione nuova."
+            else -> "Il monitor è già alla versione nuova: si aggiorna solo questo controller."
+        })
+        val a = CtlSheet.confirm("Aggiorna monitor e controller", righe.toString())
+        a.cancelTitle = "Più tardi"
+        a.addAction(UIAlertAction.actionWithTitle(if (monNew && ctlNew) "Aggiorna tutti e due" else if (monNew) "Aggiorna il monitor" else "Aggiorna il controller", UIAlertActionStyleDefault) {
+            Uk.after(0.2) {
+                if (monNew) { allMonVer = om!!.version; allUpdateMonitor(ctlNew) }
+                else { allMonVer = mv; allUpdateController() }
+            }
+        })
+        a.present()
+    }
+
+    private var allThenController = true
+    private fun allUpdateMonitor(thenController: Boolean) {
+        allThenController = thenController
+        allStep = "monitor"; allStepAt = CACurrentMediaTime(); allAsked = false
+        SFRegistro.scrivi(SFRegistro.AGGIORNAMENTO, "monitor e controller: chiedo al monitor di aggiornarsi a " + allMonVer)
+        updWorking("Monitor: avvio dell'aggiornamento…", "Non spegnere i due tablet.")
+        val h = LinkedHashMap(m.liveHeaders()); h["X-SimulaFranz-Cmd-Id"] = "upd-" + System.currentTimeMillis()
+        m.link.request("POST", "/api/v1/update/install", h, emptyMap()) { st, b ->
+            when {
+                st == 200 -> { Uk.after(1.0) { allPoll() } }
+                st == 404 -> allFailed("Il monitor ha una versione che non si aggiorna da qui: aggiornalo dal suo menu ☰ › Aggiornamenti.")
+                st == 423 -> allFailed("Il monitor è comandato da un altro controller: prendi il comando e riprova.")
+                st == 0 -> allFailed("Il monitor non risponde. Riprova.")
+                else -> allFailed("Il monitor ha risposto con l'errore $st" + ((b?.get("error") as? String)?.let { " ($it)" } ?: "") + ".")
+            }
+        }
+    }
+
+    /** segue l'aggiornamento sul monitor (GET /api/v1/update/status, una volta al secondo) */
+    private fun allPoll() {
+        if (allStep != "monitor") return
+        if (CACurrentMediaTime() - allStepAt > 420) { allStep = null; allFailed("Il monitor non ha finito l'aggiornamento in 7 minuti. Guarda il monitor: se c'è la finestra di Android, tocca «Installa»."); return }
+        m.link.request("GET", "/api/v1/update/status", m.liveHeaders(), null) { st, b ->
+            if (allStep != "monitor") return@request
+            if (st != 200 || b == null) {
+                // nessuna risposta dopo la conferma: il monitor si sta riavviando con la versione nuova
+                if (allAsked || CACurrentMediaTime() - allStepAt > 20) { allWaitMonitor(); return@request }
+                Uk.after(1.0) { allPoll() }; return@request
+            }
+            val stage = b["stage"] as? String ?: ""
+            val auto = b["auto_confirm"] == true
+            when (stage) {
+                "checking", "idle", "available" -> updWorking("Monitor: controllo della versione…", "Il monitor legge l'ultima versione con la sua internet.")
+                "downloading" -> updWorking(String.format(Locale.US, "Monitor: scaricamento… %d %%", ((b["fraction"] as? Number)?.toDouble()?.times(100) ?: 0.0).toInt()),
+                    "Versione " + (b["offer"] ?: allMonVer ?: "") + ". Non spegnere i due tablet.")
+                "confirm" -> {
+                    allAsked = true
+                    if (!auto || CACurrentMediaTime() - allStepAt > 45) updWorking("Sul monitor tocca «Installa»", "Nella finestra di Android sul monitor tocca «Installa». Qui si continua da solo.")
+                    else updWorking("Monitor: conferma dell'installazione…", "Il monitor conferma da solo. Non toccare niente.")
+                }
+                "installing" -> { allAsked = true; updWorking("Monitor: installazione…", "Il monitor si riavvia da solo. Non toccare niente.") }
+                "up_to_date" -> { allMonVer = b["version"] as? String ?: allMonVer; allStep = null; if (allThenController) allUpdateController() else allDone(); return@request }
+                "error" -> { allStep = null; allFailed("Aggiornamento del monitor non riuscito: " + (b["message"] as? String ?: "errore")); return@request }
+            }
+            Uk.after(1.0) { allPoll() }
+        }
+    }
+
+    /** il monitor si riavvia: si aspetta che torni con la versione nuova */
+    private fun allWaitMonitor() {
+        if (allStep == "monitor") { allStep = "attesa"; allStepAt = CACurrentMediaTime(); SFRegistro.scrivi(SFRegistro.AGGIORNAMENTO, "monitor e controller: il monitor si riavvia, aspetto la versione " + allMonVer) }
+        if (allStep != "attesa") return
+        val el = CACurrentMediaTime() - allStepAt
+        updWorking("Aspetto il monitor…", String.format(Locale.US, "Il monitor si riavvia con la versione %s (%d s). Non spegnere i due tablet.", allMonVer ?: "", el.toInt()))
+        if (el > kAllWaitS) {
+            allStep = null
+            allFailed(String.format(Locale.US, "Il monitor non è tornato entro %d minuti. Controlla il monitor: se è ancora alla versione di prima, sul monitor tocca «Installa» oppure aggiornalo dal suo menu ☰ › Aggiornamenti.", (kAllWaitS / 60).toInt()))
+            return
+        }
+        if (m.link.state != SFLinkConnected) { Uk.after(2.0) { allWaitMonitor() }; return }
+        monitorVersion { v ->
+            if (allStep != "attesa") return@monitorVersion
+            if (v != null && v == allMonVer) {
+                allStep = null
+                SFRegistro.scrivi(SFRegistro.AGGIORNAMENTO, "monitor e controller: monitor tornato alla versione $v")
+                if (allThenController) allUpdateController() else allDone()
+            } else Uk.after(2.0) { allWaitMonitor() }
+        }
+    }
+
+    private fun allUpdateController() {
+        allStep = "controller"
+        updWorking("Controller: controllo della versione…", "I file arrivano dal monitor.")
+        upd.check(true)
+    }
+    private fun allDone() {
+        updWorking(null)
+        monitorVersion { mv ->
+            val cv = m.appVersionName
+            if (mv != null && mv != cv) allFailed("Versioni diverse: monitor $mv, controller $cv.")
+            else CtlSheet.confirm("Monitor e controller aggiornati", "Tutti e due alla versione " + cv + ".").also { it.cancelTitle = "Chiudi" }.present()
+        }
+    }
+    private fun allFailed(why: String) {
+        allStep = null; updWorking(null)
+        SFRegistro.scrivi(SFRegistro.AGGIORNAMENTO, "monitor e controller: non riuscito · $why")
+        monitorVersion { mv ->
+            val cv = m.appVersionName
+            val diff = mv != null && mv != cv
+            val a = CtlSheet.confirm(if (diff) "Versioni diverse" else "Aggiornamento non riuscito",
+                why + (if (diff) "\n\nAdesso il monitor è alla $mv e il controller alla $cv: le versioni sono diverse. Riprova da Monitor ⋯ › Aggiorna monitor e controller." else ""))
+            a.cancelTitle = "Chiudi"
+            a.addAction(UIAlertAction.actionWithTitle("Riprova", UIAlertActionStyleDefault) { Uk.after(0.2) { openUpdatesAll() } })
+            a.present()
+        }
+    }
+
+    // ANDROID (aggiornamento di monitor e controller 13/12): avviso quando il monitor collegato ha un'altra versione
+    private var verWarned: String? = null
+    private fun checkVersions() {
+        if (m.link.state == SFLinkConnected && allStep == null && !upd.working) monitorVersion { mv ->
+            val cv = m.appVersionName
+            if (mv == null) return@monitorVersion
+            if (mv == cv) { verWarned = null; return@monitorVersion }
+            if (verWarned == mv) return@monitorVersion
+            verWarned = mv
+            SFRegistro.scrivi(SFRegistro.AGGIORNAMENTO, "versioni diverse: monitor $mv, controller $cv")
+            flashInfo("Versioni diverse: monitor $mv, controller $cv · Monitor ⋯ › Aggiorna monitor e controller", 12.0)
+        }
+        Uk.after(30.0) { checkVersions() }
+    }
+
     private fun monitorMenu() {
         val a = CtlSheet.actions(m.monitorName,
-            "Collegato · Wi-Fi Direct fra i due tablet. Per azzerare lo scenario: tocca il timer (menu di regia).")      // ANDROID (audit 21/11): era «fra iPad»
+            "Collegato · Wi-Fi Direct fra i due tablet. Per azzerare lo scenario: tocca il timer (menu di regia)." +      // ANDROID (audit 21/11): era «fra iPad»
+            "\nController " + CtlVersionShown() + " · Registro tecnico: " + SFRegistroAndroid.dove)      // ANDROID (registro tecnico 13/12)
         val me = this
         // ANDROID (pannello destro 30/11): le impostazioni del monitor usate di rado stanno qui
         val lt = layoutBtn.titleForState(UIControlStateNormal) ?: "Layout del monitor"
@@ -3002,6 +3270,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         a.addAction(UIAlertAction.actionWithTitle("Trend dei parametri", UIAlertActionStyleDefault) { me.fxPanel.open(me.view, 0); me.refresh() })
         a.addAction(UIAlertAction.actionWithTitle(if (me.sel == "sala") "Chiudi la Sala" else "Sala: video e audio dal monitor", UIAlertActionStyleDefault) { me.openSala() })
         // ANDROID (affordance 22/11, CTL-06): qui solo il collegamento; «Azzera lo scenario» è nel menu di regia (tocca il timer)
+        a.addAction(UIAlertAction.actionWithTitle("Aggiorna monitor e controller", UIAlertActionStyleDefault) { Uk.after(0.2) { me.openUpdatesAll() } })      // ANDROID (aggiornamento di monitor e controller 13/12; prima «Aggiornamenti del controller»)
         a.addAction(UIAlertAction.actionWithTitle("Scollega e scegli un altro monitor", UIAlertActionStyleDefault) { me.m.forgetMonitor() })
         a.addAction(UIAlertAction.actionWithTitle("Annulla", UIAlertActionStyleCancel, null))
         // ANDROID: niente popoverPresentationController (sourceView = monBtn)
@@ -3223,7 +3492,10 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
 
     private var showExtra = m.prefs.bool("sf_showExtra", true)
 
-    private fun rowTapped(row: UIControl) { open = if (open == row.uiTag) -1 else row.uiTag; leftSig = null; refresh() }
+    // ANDROID (01/12, decisione dell'utente): dopo «Attiva» la riga si chiude e l'elenco si sposta; per 1,5 s i tocchi sulle righe
+    // non fanno nulla, così un secondo tocco nello stesso punto non apre lo stato sotto
+    private var rowsFrozenUntil = 0.0
+    private fun rowTapped(row: UIControl) { if (CACurrentMediaTime() < rowsFrozenUntil) return; open = if (open == row.uiTag) -1 else row.uiTag; leftSig = null; refresh() }
 
     private fun setFooter(views: List<UIView>, h: Double) {
         for (v in leftFooter.subviews.toList()) v.removeFromSuperview()
@@ -3581,14 +3853,25 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         now?.get("crt_s")?.let { m.command("set_crt", it) }
         now?.get("temperature_c")?.let { m.command("set_temperature", it) }
         if (p.isEmpty() && st["r"] == null && st["ecg"] == null) logIt()
+        rowsFrozenUntil = CACurrentMediaTime() + 1.5
         lastState = st["n"] as? String; open = -1; pending.clear(); pendingRhythm = null; pendingMorph = null
         m.storia.noteState(lastState)                      // ANDROID (storia sim 22/11)
         if (m.stage != CtlStageReady) flash(fmt("Collegamento giù: «%s» in coda", Desc(st["n"])))
         leftSig = null; refresh()
     }
+    // ANDROID (01/12, decisione dell'utente): eliminare uno stato personale chiede conferma (prima cancellava al primo tocco)
     private fun deleteState(idx: Int) {
         val i = idx - PresetStates().size
         if (i < 0 || i >= custom.size) return
+        val nome = Desc(custom[i]["n"]); val me = this
+        val a = CtlSheet.confirm(fmt("Eliminare lo stato «%s»?", nome), "Lo stato salvato sparisce da questo controller. Non si può annullare.")
+        a.addAction(UIAlertAction.actionWithTitle("Annulla", UIAlertActionStyleCancel, null))
+        a.addAction(UIAlertAction.actionWithTitle("Elimina", UIAlertActionStyleDestructive) { me.deleteStateNow(idx, nome) })
+        a.present()
+    }
+    private fun deleteStateNow(idx: Int, nome: String) {
+        val i = idx - PresetStates().size
+        if (i < 0 || i >= custom.size || Desc(custom[i]["n"]) != nome) return
         custom.removeAt(i); m.prefs.setJson("sf_states", ArrayList(custom))
         open = -1; leftSig = null; refresh()
     }
@@ -3672,6 +3955,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         if (host == "fitlog") { CtlFitLog = true; edBuilt = null; refresh(); view.layoutIfNeeded(); CtlFitLog = false; return }
         // ANDROID (funzioni 21/11): fake?v=<JSON> sovrappone valori allo stato del monitor (solo verifiche); fake?off toglie
         if (host == "fake") { m.applyDebugOverlay(if (q["off"] != null) null else (Json.parseOrNull(q["v"] ?: "{}") as? Map<String, Any?>)); return }
+        if (host == "volkey") { CtlTastiVolume.debug(q); return }      // ANDROID (tasti del volume 13/12): volkey?dir=up|down · volkey?choose=controller|monitor
         if (host == "obs") { obsForce = q["off"] == null; refresh(); return }       // ANDROID (funzioni 21/11): sola osservazione finta
         if (host == "dae") { m.applyDebugOverlay(mapOf("layout" to (q["v"] ?: "dae"))); return }
         if (host == "logadd") { logQuick(q["k"] ?: "note", q["t"] ?: "prova", q["tag"], q["t"] ?: "prova"); return }

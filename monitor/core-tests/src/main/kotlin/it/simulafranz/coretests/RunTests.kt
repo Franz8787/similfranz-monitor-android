@@ -19,6 +19,7 @@ fun main() {
     // ANDROID (12 derivazioni 22/11): anteprima della carta 12D (solo sviluppo): SF_ECG12_ANTEPRIMA=<cartella>
     System.getenv("SF_ECG12_ANTEPRIMA")?.let { ecg12Anteprima(it); exitProcess(0) }
     // ANDROID (sincronia polso 22/11): solo la misura QRS -> polso (SF_POLSO=<minuti>), con la tabella
+    System.getenv("SF_PARITA")?.let { parita(it); exitProcess(0) }   // banco di parità iPad/Android (05/12)
     System.getenv("SF_CURVE_ETCO2")?.let { curveEtco2(it); exitProcess(0) }   // ANDROID (EtCO2 visibile 24/11)
     System.getenv("SF_POLSO")?.let { polsoStampa(polsoSimula(it.toDoubleOrNull() ?: 30.0)); exitProcess(0) }
     run("testState", ::testState); run("testTransitions", ::testTransitions); run("testWaveforms", ::testWaveforms)
@@ -47,6 +48,7 @@ fun main() {
     run("testRcpPeriodo2311", ::testRcpPeriodo2311) // ANDROID (BugFix 23/11): periodo RCP del DAE senza compressioni = RCP non in corso
     run("testAudit2611", ::testAudit2611)       // ANDROID (audit 26/11): fix dell'audit pre-release
     run("testTasti0112", ::testTasti0112)       // ANDROID (tasti 01/12): serie di pressioni dei tasti del guscio (450 ms dalla precedente)
+    run("testRegistro1312", ::testRegistro1312) // ANDROID (registro tecnico 13/12)
     run("testNotte0112", ::testNotte0112)       // ANDROID (notte 01/12): bug dei flussi di simulazione (prove sui tablet)
     println("\nTOTALE: $gPass ok, $gFail falliti")
     exitProcess(if (gFail != 0) 1 else 0)

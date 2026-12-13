@@ -10,6 +10,8 @@
 // Richiesta {method, path, headers, body} -> risposta {status, body}, come il ponte SFPeerLink dell'iPad.
 package it.simulafranz.controller
 
+import it.simulafranz.core.SFRegistro
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
@@ -387,6 +389,7 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
                     joinTimer?.invalidate(); joinTimer = null
                     network = net; host = gw
                     state = SFLinkConnected; lastError = null; fails = 0
+                    SFRegistro.nascondi("monitor", m.name, "‹nome del monitor›")      // ANDROID (registro tecnico 13/12)
                     SFLog.log(String.format(Locale.US, "COLLEGATO a \"%s\" (%s:%d)", m.name, gw, m.port))
                     stopDiscovery()
                     changed()
@@ -459,9 +462,29 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         if (state != SFLinkConnected || net == null || m == null) { completion?.invoke(0, null); return }
         val s = session; val h = host
         io.execute {
+            val t0 = android.os.SystemClock.elapsedRealtime()
             val r = http(net, h, m.port, method, path, headers, body)
+            traccia(method, path, body, r, android.os.SystemClock.elapsedRealtime() - t0)
             Uk.async { if (s != session) completion?.invoke(0, null) else completion?.invoke(r.first, r.second) }
         }
+    }
+    /** ANDROID (registro tecnico 13/12): ogni comando inviato (POST) con l'esito; delle letture (GET) solo quelle fallite */
+    private fun traccia(method: String, path: String, body: Map<String, Any?>?, r: Pair<Int, Map<String, Any?>?>, ms: Long) {
+        try {
+            val st = r.first
+            if (method == "GET" && st in 1..399) return
+            val p = path.substringBefore('?')
+            val cosa = when {
+                body == null -> ""
+                p == "/api/v1/command" -> ((body["command"] as? String)?.takeIf { Regex("^[a-z0-9_]{1,40}$").matches(it) } ?: "?") + " " + SFRegistro.sintesi(body.filterKeys { it != "command" })
+                p == "/api/v1/archive" -> if (body.containsKey("delete")) "elimina una simulazione salvata" else "salva una simulazione"
+                else -> SFRegistro.sintesi(body)
+            }.trim()
+            val err = (r.second?.get("error") as? String)?.take(60)
+            val esito = when { st == 0 -> "nessuna risposta"; st < 400 -> "ok"; else -> "RIFIUTATO $st" + (err?.let { " $it" } ?: "") }
+            val riga = (if (st >= 400) "rifiutato " else if (st == 0) "senza risposta " else "inviato ") + method + " " + p + (if (cosa.isNotEmpty()) " $cosa" else "") + " -> " + esito + " ($ms ms)"
+            SFRegistro.scrivi(if (st == 0 && method == "GET") SFRegistro.RETE else SFRegistro.COMANDO, riga)
+        } catch (e: Exception) {}
     }
 
     // ANDROID (sala 22/11): flusso in diretta della «Sala» (MJPEG / audio) su una connessione tutta sua, fuori dal gruppo di

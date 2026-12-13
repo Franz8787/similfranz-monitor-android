@@ -120,7 +120,7 @@ class SFSessionLog(dir: File?, state: SimulationState) {
         val low = text?.trim()?.lowercase(Locale.ITALY) ?: ""
         if (kind == "action" && low.contains("cambio") && low.contains("compressioni")) state.noteCprRescuerSwap()
         else if (kind == "drug" && (low.startsWith("adrenalina") || low.startsWith("epinefrina"))) state.noteEpinephrine()
-        return addEntry(kind, text, tag, by)
+        return addEntry(kind, text, tag, by, mirror = false)      // ANDROID (registro tecnico 13/12): voci scritte da fuori = forse testo libero
     }
 
     // ANDROID (avvio scenario 22/11): avvio dello scenario visto per la prima volta: sessione nuova (se quella corrente ha già
@@ -140,7 +140,9 @@ class SFSessionLog(dir: File?, state: SimulationState) {
         }
     }
 
-    private fun addEntry(kind: String?, text: Any?, tag: String?, by: String?, force: Boolean = false): MutableMap<String, Any?>? {
+    // ANDROID (registro tecnico 13/12): le voci AUTOMATICHE (cambi di stato visti dal monitor, comandi del controller) si copiano
+    // anche nel registro tecnico (SFRegistro, etichetta STATO); quelle arrivate con add() no (note, testi liberi, risposte della centrale).
+    private fun addEntry(kind: String?, text: Any?, tag: String?, by: String?, force: Boolean = false, mirror: Boolean = true): MutableMap<String, Any?>? {
         var kind = kind
         if (text !is String) return null
         // ANDROID (avvio scenario 22/11): in PRONTO (scenario non avviato) il registro non scrive niente
@@ -157,6 +159,7 @@ class SFSessionLog(dir: File?, state: SimulationState) {
             e.add(d)
             while (e.size > kMaxEntries) e.removeAt(0)
             dirty = true
+            if (mirror && kind != "note" && kind != "plus" && kind != "minus") SFRegistro.scrivi(SFRegistro.STATO, "[" + kind + (if (tag != null) "/" + tag else "") + "] " + t)
             return d
         }
     }
@@ -352,7 +355,7 @@ class SFSessionLog(dir: File?, state: SimulationState) {
             for (d in e) {
                 val tag = d["tag"] as? String
                 if (tag != null && first[tag] == null) first[tag] = d["t"]
-                if (tag == "shock") shocks.add(linkedMapOf<String, Any?>("t" to d["t"], "energy_j" to (d["energy_j"] ?: 0L)))
+                if (tag == "shock") shocks.add(linkedMapOf<String, Any?>("t" to d["t"], "energy_j" to (Regex("""^Shock \d+: (\d+) J""").find((d["text"] as? String) ?: "")?.groupValues?.get(1)?.toLongOrNull() ?: d["energy_j"] ?: 0L)))   // 01/12: sessioni vecchie, l'energia vera dal testo
                 if (d["k"] == "drug") drugs.add(linkedMapOf<String, Any?>("t" to d["t"], "text" to d["text"]))
                 if (d["k"] == "plus") plus++
                 if (d["k"] == "minus") minus++

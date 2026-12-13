@@ -308,11 +308,14 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
         notifyUpdate()
     }
 
+    /** versionName di questa app (per l'intestazione X-SimulaFranz-Client-Version) */
+    val appVersionName: String by lazy { try { Uk.ctx.packageManager.getPackageInfo(Uk.ctx.packageName, 0).versionName ?: "" } catch (e: Exception) { "" } }
     fun liveHeaders(): Map<String, String> = headers()         // ANDROID (sala 22/11): stesse credenziali per i flussi della «Sala»
     private fun headers(): Map<String, String> = mapOf(
         "X-SimulaFranz-Token" to (pin ?: ""), "X-SimulaFranz-Client" to clientId,
         "X-SimulaFranz-Client-Name" to (try { URLEncoder.encode(clientName, "UTF-8").replace("+", "%20") } catch (e: Exception) { "tablet" }),
-        "X-SimulaFranz-Client-Kind" to CtlIdentity.kind)    // ANDROID: "android" invece di "ipad" ("patientmode" da similFranz PatientMode)
+        "X-SimulaFranz-Client-Kind" to CtlIdentity.kind,    // ANDROID: "android" invece di "ipad" ("patientmode" da similFranz PatientMode)
+        "X-SimulaFranz-Client-Version" to appVersionName)   // ANDROID (aggiornamento di monitor e controller 13/12): avviso «versioni diverse» sul monitor
 
     fun submitPin(p: String) {
         pin = p; pinError = null; userPicked = true
@@ -651,6 +654,7 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
     }
     private fun lostOne(q: CtlQueued, why: String) {
         SFLog.log(String.format(Locale.US, "NON ARRIVATO: %s (%s)", q.label, why))
+        it.simulafranz.core.SFRegistro.scrivi(it.simulafranz.core.SFRegistro.COMANDO, "non arrivato: " + q.path + " " + ((q.body["command"] ?: q.body["action"]) as? String ?: "") + " (" + why + ")")
         // ANDROID (debriefing scollegato 22/11): la fine scenario persa durante l'uscita verso la sala debriefing non è un errore da
         // mostrare: ci pensa l'azzeramento in sospeso al rientro (che sa che la fine non era arrivata)
         if (endSnap != null && (q.body["command"] == "end_scenario")) { q.done?.invoke(false, "offline", null); return }

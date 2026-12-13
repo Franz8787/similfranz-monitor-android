@@ -105,6 +105,7 @@ fun CtlPill(text: String, fill: UIColor): UILabel {
 
 /** ANDROID: versione mostrata a schermo = numero dell'app + sigla dell'edizione (come SFVersionShown del monitor).
  *  Ciò che va al monitor o nel log resta il numero puro. */
+const val kCtlUpdateRepo = "Franz8787/similfranz-monitor-android"
 const val CTL_EDITION_TAG = ""
 fun CtlVersionShown(): String {
     val v = try { Uk.ctx.packageManager.getPackageInfo(Uk.ctx.packageName, 0).versionName ?: "" } catch (e: Exception) { "" }

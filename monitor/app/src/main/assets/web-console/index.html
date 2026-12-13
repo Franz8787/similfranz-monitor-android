@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>similFranz Controller</title>
+<link rel="icon" href="data:,">
+<!-- Aspetto (05/12): scuro di serie, chiaro dal menu ☰ › Aspetto; senza una scelta segue il sistema. Prima del CSS: niente lampo -->
+<script>(function () { try { var t = localStorage.getItem('sf_theme'); if (t !== 'light' && t !== 'dark') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  if (t === 'light') document.documentElement.classList.add('light'); } catch (e) {} })();</script>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -27,12 +31,28 @@
     <button type="submit" class="primary">Entra</button>
   </form>
   <p id="loginErr" class="err"></p>
-  <p class="foot">SIMULAZIONE — NON PER USO CLINICO · <span id="conn" class="conn off">non connesso</span></p>
+  <!-- 05/12 REGIA v6: lo stato del monitor su una riga sua (la pastiglia non va mai a capo) -->
+  <p class="lconn"><span id="conn" class="conn off">non connesso</span></p>
+  <p class="foot">SIMULAZIONE — NON PER USO CLINICO</p>
 </section>
 
 <div id="console" hidden>
   <!-- ===== in alto: identita', valori VERI del paziente, azioni rapide ===== -->
   <header class="top">
+    <!-- 05/12 REGIA v6 (allineata al controller iPad, PROGETTO_LAYOUT_CONTROLLER.md § 4.1): barra di stato sottile a tutta larghezza.
+         A sinistra il monitor (verde collegato, ambra ricollegamento, rosso non collegato, grigio solo osservazione; clic = menu del
+         monitor); a destra batteria di questo dispositivo (solo se il browser la dà), batteria e audio del monitor, intensità del
+         collegamento (tempo di risposta delle letture), ora 24 h. Caselle a larghezza fissa sul caso peggiore. -->
+    <div class="sbar" id="sbar">
+      <button type="button" id="sbName" class="sbname" title="Menu del monitor"><i class="sbdot"></i><span id="sbNameT">Monitor</span></button>
+      <button id="salaEar" class="small salaear" hidden title="Stai ascoltando il microfono del monitor: clic per spegnere l'audio">Audio sala acceso · Spegni</button>
+      <span class="spacer"></span>
+      <span class="sbit" id="sbDevW" hidden><span class="sblab">Controller</span><i class="pile" id="sbDevPile"><i></i></i><b id="sbDev" class="w4">—</b></span>
+      <span class="sbit"><span class="sblab">Monitor</span><i class="pile" id="sbMonPile"><i></i></i><b id="sbMon" class="w4">—</b></span>
+      <button type="button" class="sbit sbaud" id="sbAud" title="Allarmi, audio, movimenti"><span class="sblab">Audio</span><i class="spk" id="sbSpk"></i><b id="sbAudV" class="w4">—</b></button>
+      <span class="sbit"><span class="sblab">Intensità collegamento</span><i class="bars" id="sbBars"><i></i><i></i><i></i><i></i></i><b id="sbSig" class="w6">—</b></span>
+      <b id="sbClock" class="sbclock w5">--:--</b>
+    </div>
     <!-- un solo controller alla volta: avviso quando comanda un altro.
          ANDROID (affordance 22/11, W-10): nel flusso della pagina, sopra le tessere (prima era sospeso e copriva FC e PA) -->
     <div id="busy" class="busybar" hidden>
@@ -41,51 +61,37 @@
     </div>
     <!-- ANDROID (affordance 22/11, W-02): monitor non raggiungibile: fascia a tutta larghezza (i valori sotto sono velati) -->
     <div id="staleBar" class="stalebar" hidden role="alert"></div>
-    <div class="topline">
+    <!-- identità e collegamento di prima: restano (usati dal codice), si vedono nel menu ☰ -->
+    <div class="topline" hidden>
       <div class="brand">similFranz Controller <span id="device">→ monitor</span></div>
-      <span class="simtag">SIMULAZIONE</span>
-      <div class="spacer"></div>
       <!-- ANDROID (sala web 22/11): «Sala» in diretta (fotocamera frontale e microfono del monitor, niente registrazione) -->
-      <button id="salaEar" class="small salaear" hidden title="Stai ascoltando il microfono del monitor: clic per spegnere l'audio">Audio sala acceso · Spegni</button>
       <button id="salaBtn" class="ghost small salabtn" title="Immagine e audio della sala dal monitor, in diretta (niente viene registrato)">Sala</button>
       <span id="conn2" class="conn off">non connesso</span>
       <button id="logout" class="ghost small">Esci</button>
     </div>
-    <div class="live">
-      <div class="tile rhythm" data-card="card_rhythm" title="Ritmo vero del paziente — clic per regolarlo">
-        <span>Ritmo</span><em id="v_ecgm" class="ecgtag" hidden></em><b id="v_rhythm">--</b><small id="v_pulse" class="monline"></small>
-      </div>
-      <div class="tile hr" data-card="card_rhythm" title="FC vera del paziente; sotto: che cosa vede il discente — clic per regolarla">
-        <span>FC <small>bpm</small></span><b id="v_hr">--</b><small id="m_hr" class="monline"></small>
+    <!-- tessere (come il controller): RITMO · FC, PA, SpO₂, FR · EtCO₂, TEMP · REFILL, TERAPIA ELETTRICA, FARMACI ATTIVI.
+         Ogni tessera apre il suo pannello al centro (linea azzurra sotto la tessera del pannello aperto). -->
+    <div class="live" id="live">
+      <div class="tile rhythm hr" data-card="card_rhythm" title="Ritmo e FC veri del paziente; sotto: che cosa vede il discente — clic per regolarli">
+        <span class="tcap">Ritmo · FC <small>bpm</small><em id="v_ecgm" class="ecgtag" hidden></em></span>
+        <div class="tval"><b id="v_hr">--</b><em id="v_rhythm">--</em></div>
+        <small class="tline"><span id="v_pulse" class="monline"></span><span id="m_hr" class="monline"></span></small>
       </div>
       <div class="tile art" data-card="card_bp" title="PA vera del paziente; sotto: ART e ultima NIBP a monitor — clic per regolarla">
-        <span>PA <small>mmHg</small></span><b id="v_bp">--</b><small id="m_bp" class="monline"></small>
+        <span class="tcap">PA <small>mmHg</small></span><div class="tval"><b id="v_bp">--</b></div><small class="tline"><span id="m_bp" class="monline"></span></small>
       </div>
-      <div class="tile spo2" data-card="card_resp" title="SpO₂ vera del paziente; sotto: che cosa vede il discente — clic per regolarla">
-        <span>SpO₂ <small>%</small></span><b id="v_spo2">--</b><small id="m_spo2" class="monline"></small>
+      <div class="tile spo2" data-card="card_spo2" title="SpO₂ vera del paziente; sotto: che cosa vede il discente — clic per regolarla">
+        <span class="tcap">SpO₂ <small>%</small></span><div class="tval"><b id="v_spo2">--</b></div><small class="tline"><span id="m_spo2" class="monline"></span></small>
       </div>
       <div class="tile co2" data-card="card_resp" title="FR ed EtCO₂ veri del paziente — clic per regolarli">
-        <span>FR · EtCO₂</span><b id="v_co2">--</b><small id="m_co2" class="monline"></small>
+        <span class="tcap">FR · EtCO₂</span><div class="tval"><b id="v_co2">--</b></div><small class="tline"><span id="m_co2" class="monline"></span></small>
       </div>
-      <div class="tile temp" data-card="card_exam" title="Temperatura e refill capillare veri del paziente — clic per regolarli (anche «refill visibile sul monitor»)">
-        <span>Temp · Refill</span><b id="v_temp">--</b><small id="m_temp" class="monline"></small>
+      <div class="tile temp" data-card="card_exam" title="Temperatura e refill capillare veri del paziente — clic per regolarli">
+        <span class="tcap">Temp · Refill</span><div class="tval"><b id="v_temp">--</b></div><small class="tline"><span id="m_temp" class="monline"></span></small>
       </div>
-      <div class="tile defib" data-card="panel_defib" title="Stato del defibrillatore usato dal discente — clic per le regole">
-        <span>Defibrillatore</span><b id="v_defib">spento</b><small id="v_defib_sub" class="monline"></small>
+      <div class="tile defib" data-card="panel_defib" title="Terapia elettrica del dispositivo dei partecipanti — clic per le regole">
+        <span class="tcap" id="v_defib_cap">Terapia elettrica</span><div class="tval"><b id="v_defib">spento</b></div><small class="tline"><span id="v_defib_sub" class="monline"></span></small>
       </div>
-    </div>
-    <div class="quick">
-      <button id="cpr" class="act danger">▶ RCP</button>
-      <button id="vent" class="act" title="Toccalo a ogni insufflazione dei partecipanti (30:2 = due tocchi): sul capnogramma compare l'onda e a monitor l'EtCO₂. Attivo con l'RCP in corso o in apnea.">Ventila</button>
-      <button id="nibpStart" class="act nibp">Misura NIBP</button>
-      <button id="mute" class="act amber">Silenzia 20 s</button>
-      <button id="touch" class="act touch" title="Un operatore tocca o scuote il paziente per 3 s (qualsiasi ritmo): artefatto su ECG e piastre, il DAE interrompe l'analisi">Tocco operatore</button>
-      <span class="motion" title="Movimenti del paziente (solo con un ritmo con polso): artefatti su ECG e pletismo, interrompono l'analisi del DAE, una misura NIBP con movimenti marcati non riesce">
-        <span class="mlab">Movimenti</span>
-        <span class="seg" id="motionSeg"><button data-v="off">Fermo</button><button data-v="light">Lievi</button><button data-v="strong">Marcati</button></span>
-        <select id="motionDur" title="Durata"><option value="0">continui</option><option value="3">3 s</option><option value="5" selected>5 s</option><option value="10">10 s</option><option value="20">20 s</option></select>
-        <small id="motionLeft"></small>
-      </span>
     </div>
   </header>
 
@@ -97,6 +103,8 @@
       <div class="seg railsw" id="railSw" role="tablist" aria-label="Modo di conduzione">
         <button data-v="states" role="tab">Stati</button>
         <button data-v="scen" role="tab">Scenario<i id="railSwDot" hidden> ▸</i></button>
+        <button data-v="log" role="tab">Registro</button>
+        <button data-v="storia" role="tab" title="Le simulazioni salvate sul monitor: rivederle, stamparle in PDF, eliminarle">Storia Sim</button>
       </div>
       <div class="railpane" id="railStates">
         <div class="rhead"><h3>Stati del paziente</h3></div>
@@ -109,9 +117,32 @@
         </div>
       </div>
       <div class="railpane" id="railScen" hidden></div>
+      <!-- 05/12 REGIA v6: il registro (prima colonna a destra) è la scheda «Registro», come sul controller iPad -->
+      <div class="railpane rlog" id="railLog" hidden>
+      <div class="rhead"><h3>Registro</h3>
+        <button id="logDebrief" class="primary small" title="Riepilogo e storia completa dello scenario, da usare nel debriefing">Debriefing</button>
+        <button id="logStoria" class="ghost small" title="Le simulazioni salvate sul monitor: rivederle, stamparle in PDF, eliminarle">Storia Sim</button>
+        <button id="logSave" class="ghost small" title="Scarica il registro come file di testo">Scarica</button>
+      </div>
+      <!-- ANDROID (debriefing offline web 22/11): simulazioni da inviare al monitor / azzeramento in sospeso -->
+      <p id="offQ" class="offq" hidden></p>
+      <ol class="sesslog" id="sessLog" aria-live="polite"></ol>
+      <div class="rhead sub"><h3>Osservazioni dell'istruttore</h3></div>
+      <div class="ivgrid" id="ivGrid"></div>
+      <div class="row comment">
+        <span id="askKind" class="askkind k-note">Nota</span>
+        <input id="comment" type="text" maxlength="200" placeholder="Annotazione libera…" aria-label="Testo della voce da registrare">
+        <button id="commentAdd" class="primary">Registra</button>
+      </div>
+      </div>
     </aside>
 
     <main class="plancia">
+      <!-- 05/12 REGIA v6: titolo del pannello aperto (22 grassetto) come sul controller; i pannelli si aprono dalle tessere, dalle sonde e dal menu ☰ -->
+      <div class="phead6"><h2 id="pTitle">Ritmo e frequenza</h2><span class="spacer"></span><span id="pTools"></span></div>
+      <!-- 05/12: avanzamento automatico appena deciso dal monitor (esito della scarica con «Regole automatiche»): 5 s per annullarlo,
+           come l'avviso in alto del controller iPad («Automatico: …» · «Annulla · N s», comando undo_auto_action) -->
+      <div class="autoband" id="autoBand" hidden role="alert"><span id="autoText"></span><button type="button" id="autoUndo">Annulla</button></div>
       <!-- ANDROID (trasmissione 12D 22/11): i partecipanti hanno trasmesso il 12 derivazioni dal monitor (voce del registro "ecg12_tx"):
            l'istruttore fa da centrale e risponde (voce "ecg12_rx"). Attivo anche in sola osservazione (è un'annotazione). -->
       <div class="tx12" id="tx12" hidden role="alert">
@@ -158,11 +189,10 @@
       <!-- ANDROID (affordance 22/11, W-04): striscia dei messaggi a tre stati (✓ eseguito verde, ⓘ avviso azzurro, ✕ non eseguito rosso) -->
       <p id="msg" class="msg" role="status" aria-live="polite"></p>
       <!-- ANDROID (affordance 22/11, W-01): con una durata scelta, la fascia PREPARAZIONE sta vicino ai controlli -->
+      <div class="stopbar" id="stopbar" hidden><span id="runSummary"></span><button id="trCancel" class="danger small">Interrompi</button></div>
       <div id="prepBand" class="prepband" hidden>
         <span id="prepText"></span>
-        <button id="prepGo" class="yellow" hidden>▶ Avvia</button>
-        <button id="prepDrop" class="ghost" hidden>Scarta</button>
-        <button id="prepNow" class="ghost small" title="Torna a «Scatto · 0 s»: ogni modifica parte subito">Torna a Scatto</button>
+        <button id="prepNow" class="ghost small" hidden>Subito</button>
       </div>
 
       <div class="pbody">
@@ -225,18 +255,23 @@
           <p class="hint warnline" id="artNote"></p>
         </section>
 
-        <section class="pcard" id="card_resp">
-          <h4>Respiro e ossigenazione</h4>
+        <!-- 05/12 REGIA v6: SpO₂ in un pannello suo (tessera SpO₂), come il controller iPad -->
+        <section class="pcard" id="card_spo2">
+          <h4>Saturazione (SpO₂)</h4>
           <div class="ctl" data-p="spo2_percent"></div>
           <p class="hint warnline" id="spo2Note"></p>
-          <div class="ctl" data-p="respiratory_rate_rpm"></div>
-          <div class="ctl" data-p="etco2_mmhg"></div>
-          <details class="subopts">
+          <details class="subopts" open>
             <summary>Opzioni sonda SpO₂</summary>
             <label class="sw" id="signalSw"><input type="checkbox"><span class="knob"></span><span class="txt"><b>Segnale SpO₂</b> <small>presente / assente (artefatto)</small></span></label>
             <label class="sw flag" id="lowPerfSw"><input type="checkbox"><span class="knob"></span><span class="txt"><b>Bassa perfusione / artefatti</b> <small>"?" e onda disturbata</small></span></label>
             <label class="inline">Ritardo comparsa del valore <select id="spo2Delay"></select> <small id="spo2Acq"></small></label>
           </details>
+        </section>
+
+        <section class="pcard" id="card_resp">
+          <h4>Respiro e capnografia</h4>
+          <div class="ctl" data-p="respiratory_rate_rpm"></div>
+          <div class="ctl" data-p="etco2_mmhg"></div>
           <p class="hint">Con FR 0 (apnea) la capnografia diventa piatta.</p>
         </section>
 
@@ -252,6 +287,9 @@
           <button class="toggle wide autoPhysio"></button>
           <p class="hint">In arresto (TV senza polso, FV, asistolia, PEA) SpO₂, FR ed EtCO₂ scendono a 0; al ROSC risalgono.</p>
         </section>
+
+        <!-- 05/12 REGIA v6: pannello «DAE» della regia DAE (lo costruisce app.js, r6BuildDae) -->
+        <section class="pcard flat" id="panel_dae"></section>
 
         <section class="pcard flat" id="panel_defib">
           <div class="card">
@@ -296,10 +334,12 @@
             <!-- i layout (id e nome) arrivano dal monitor: campo "layouts" dello stato -->
             <div class="laycats" id="layoutSeg"><!-- ANDROID (categorie dei layout 22/11): gruppi per categoria, li crea app.js -->
             </div></div>
-          <div class="card"><h4>Audio</h4>
-            <div class="ctl c-mon" id="volCtl"><label>Volume <output id="o_volume"></output> <small>%</small></label>
-              <div class="srow"><input id="volume" type="range" class="tech" min="0" max="100" step="5"></div></div>
-            <button id="beep" class="toggle"></button> <small class="hint">tono del battito legato alla SpO₂</small></div>
+          <!-- ANDROID (13/12): versione del monitor e aggiornamento disponibile (GET /api/v1/update/manifest). Solo informazione:
+               si aggiorna dal menu ☰ del monitor, mai da qui -->
+          <div class="card" id="updCard"><h4>Versione del monitor</h4>
+            <p id="updText" class="hint">Monitor: versione non nota</p>
+            <p class="hint">Il monitor cerca da solo le versioni nuove quando ha internet; per installarle usa il suo menu ☰ › Aggiornamenti.</p>
+          </div>
           <!-- ANDROID (affordance 22/11, W-15): scorciatoie da tastiera facoltative (spente di serie; mai in sola osservazione) -->
           <div class="card"><h4>Questa regia</h4>
             <label class="chk"><input type="checkbox" id="kbOn"> Scorciatoie da tastiera</label>
@@ -335,6 +375,21 @@
         </section>
 
         <section class="pcard flat" id="panel_alarms">
+          <!-- 05/12 REGIA v6: «Allarmi, audio, movimenti» come la voce del menu del controller: movimenti del paziente (prima in alto
+               fra le azioni rapide) e audio del monitor (prima nel pannello Monitor) -->
+          <div class="card"><h4>Movimenti del paziente <small class="hint">solo con un ritmo con polso: artefatti su ECG e pletismo, il DAE interrompe l'analisi</small></h4>
+            <div class="row motion6"><span class="seg" id="motionSeg"><button data-v="off">Fermo</button><button data-v="light">Lievi</button><button data-v="strong">Marcati</button></span>
+              <label class="inline">Durata <select id="motionDur"><option value="0">continui</option><option value="3">3 s</option><option value="5" selected>5 s</option><option value="10">10 s</option><option value="20">20 s</option></select></label>
+              <small id="motionLeft"></small></div></div>
+          <div class="card"><h4>Audio</h4>
+            <!-- 05/12: volume di SISTEMA del tablet monitor (set_tablet_volume), come i tasti del volume del controller:
+                 nel browser i tasti fisici del computer non arrivano alla pagina, quindi qui ci sono − / + (6 punti, come un tasto) e il cursore -->
+            <div class="ctl c-mon" id="tvolCtl" hidden><label>Volume del tablet monitor <output id="o_tvol"></output> <small>%</small></label>
+              <div class="srow"><button type="button" id="tvolMinus" title="6 punti in meno, come un tasto del volume" aria-label="Volume del tablet più basso">−</button><input id="tvol" type="range" class="tech" min="0" max="100" step="1" aria-label="Volume del tablet monitor"><button type="button" id="tvolPlus" title="6 punti in più, come un tasto del volume" aria-label="Volume del tablet più alto">+</button></div>
+              <small class="hint">Volume di sistema del tablet monitor: fa le veci dei suoi tasti del volume.</small></div>
+            <div class="ctl c-mon" id="volCtl"><label>Volume generale <output id="o_volume"></output> <small>%</small></label>
+              <div class="srow"><input id="volume" type="range" class="tech" min="0" max="100" step="5"></div></div>
+            <button id="beep" class="toggle"></button> <small class="hint">tono del battito legato alla SpO₂</small></div>
           <div class="card"><h4>Limiti di allarme</h4>
           <table class="limits">
             <thead><tr><th>Parametro</th><th>Min</th><th>Max</th><th>Allarme</th></tr></thead>
@@ -456,61 +511,72 @@
           <div class="tip" id="tip" hidden></div>
           <button class="shield" id="miniShield" title="Espandi il paziente per piazzare le sonde con precisione"></button>
         </section>
-        <button id="figExpand" class="ghost small" title="Espandi il paziente per piazzare le sonde con precisione">Espandi</button>
+        <button id="figExpand" class="ghost small" hidden title="Espandi il paziente per piazzare le sonde con precisione">Espandi</button>
         <button id="figClose" class="primary" hidden>Chiudi</button>
       </div>
     </main>
 
-    <aside class="rlog">
-      <div class="rhead"><h3>Registro</h3>
-        <button id="logDebrief" class="primary small" title="Riepilogo e storia completa dello scenario, da usare nel debriefing">Debriefing</button>
-        <button id="logStoria" class="ghost small" title="Le simulazioni salvate sul monitor: rivederle, stamparle in PDF, eliminarle">Storia Sim</button>
-        <button id="logSave" class="ghost small" title="Scarica il registro come file di testo">Scarica</button>
+    <!-- 05/12 REGIA v6: colonna destra come il controller iPad (PROGETTO_LAYOUT_CONTROLLER.md § 4.5): dispositivo dei partecipanti
+         (unico tasto di accensione), sonde (tessere con le icone Health Icons CC0), azioni rapide, rianimazione; nella regia DAE
+         sonde = solo placche e in fondo la carta «Voce del DAE». -->
+    <aside class="rright" id="rright">
+      <div class="rcard" id="rcPower"><h3>Dispositivo dei partecipanti</h3>
+        <button type="button" id="powerBtn" class="powerbtn" title="Accende il dispositivo del layout attivo, come se l'avessero acceso i partecipanti (parte in monitoraggio). Conferma con un secondo clic.">Accendi il dispositivo</button></div>
+      <div class="rcard" id="rcSens"><h3>Sonde sul paziente <button type="button" id="sensFig" class="linkbtn" title="Figura del paziente: posizione precisa di ogni sonda">sul corpo ›</button></h3>
+        <div class="sgrid" id="sGrid"></div></div>
+      <div class="rcard" id="rcAct">
+        <div id="rcQuick"><h3>Azioni rapide</h3>
+          <div class="qgrid">
+            <button id="nibpStart" class="act nibp q6" data-ic="gauge">NIBP</button>
+            <button id="mute" class="act amber q6" data-ic="bell">Silenzia</button>
+            <button id="touch" class="act touch q6" data-ic="tap" title="Un operatore tocca o scuote il paziente per 3 s (qualsiasi ritmo): artefatto su ECG e piastre, il DAE interrompe l'analisi">Tocco</button>
+          </div></div>
+        <h3>Rianimazione</h3>
+        <div class="rgrid">
+          <button id="cpr" class="act danger r6" data-ic="cpr">Avvia la RCP</button>
+          <button id="vent" class="act r6" data-ic="lungs" title="Toccalo a ogni insufflazione dei partecipanti (30:2 = due tocchi): sul capnogramma compare l'onda e a monitor l'EtCO₂. Attivo con l'RCP in corso o in apnea.">Ventila</button>
+        </div>
+        <!-- spazio libero per il riepilogo RCP / metronomo (pannello «Come vedi l'RCP?», #rcp) -->
+        <div id="rcpSlot" class="rcpslot"></div>
       </div>
-      <!-- ANDROID (debriefing offline web 22/11): simulazioni da inviare al monitor / azzeramento in sospeso -->
-      <p id="offQ" class="offq" hidden></p>
-      <ol class="sesslog" id="sessLog" aria-live="polite"></ol>
-      <div class="rhead sub"><h3>Osservazioni dell'istruttore</h3></div>
-      <div class="ivgrid" id="ivGrid"></div>
-      <div class="row comment">
-        <span id="askKind" class="askkind k-note">Nota</span>
-        <input id="comment" type="text" maxlength="200" placeholder="Annotazione libera…" aria-label="Testo della voce da registrare">
-        <button id="commentAdd" class="primary">Registra</button>
-      </div>
+      <div class="rcard voice" id="rcVoice" hidden><h3>Voce del DAE</h3>
+        <div id="daeVoiceNow" class="voicenow">—</div>
+        <h3 class="sub">Ultimi messaggi</h3><ol id="daeVoiceLog" class="voicelog"></ol></div>
     </aside>
   </div>
 
-  <!-- ===== barra di regia ===== -->
+  <!-- ===== piè di pagina (05/12 REGIA v6, come il controller § 4.6): timer, Avvia/Pausa, FINE SCENARIO | Subito · Prepara, Durata,
+       spiegazione, Scarta (N), Applica (N) | menu ☰ del monitor. Tasti alti 48 a posizione fissa. ===== -->
   <footer class="regiabar">
-    <span class="clock" id="clock" title="Tempo di scenario (le pause non contano). Riparte all'avvio di uno scenario; con «Azzera» lo azzeri a mano.">00:00</span>
-    <button id="clockReset" class="ghost small" title="Azzera solo l'orologio (parametri e sonde restano)">Azzera</button>
-    <button id="pause" class="act">II Pausa</button>
-    <button id="endScen" class="act endscen" title="Termina la simulazione: «Scenario terminato» sul monitor, pausa, poi il piano di debriefing (sempre con conferma)">■ FINE SCENARIO</button>
-    <div class="timing" id="timing">
-      <div class="trow"><span class="tlab">Applica le modifiche</span>
+    <button type="button" id="clockBtn" class="fclock" title="Tempo di scenario (le pause non contano). Clic: menu di regia (azzera l'orologio, azzera lo scenario)"><b id="clock">00:00</b><small id="clockSub">PRONTO</small></button>
+    <button id="pause" class="act fbtn">Avvia</button>
+    <button id="endScen" class="act endscen fbtn" title="Termina la simulazione: «Scenario terminato» sul monitor, pausa, poi il piano di debriefing (sempre con conferma)"><b>FINE</b><small>SCENARIO</small></button>
+    <i class="fsep"></i>
+    <span class="seg fmode" id="fMode"><button type="button" data-m="now" title="Ogni modifica parte al clic e arriva al valore in 20 s">Subito</button><button type="button" data-m="prep" title="Le modifiche aspettano «Applica» e partono insieme con la durata scelta">Prepara</button></span>
+    <button type="button" id="fDur" class="fdur" hidden title="Durata della transizione con «Applica»"><small>Durata</small><b id="fDurV">30 s ›</b></button>
+    <div class="ftext"><b id="fCap">APPLICA LE MODIFICHE · SUBITO</b><span id="fLine">arrivano al valore in 20 s</span></div>
+    <button type="button" id="prepDrop" class="fdrop" hidden>Scarta</button>
+    <button type="button" id="prepGo" class="fapply" hidden>Applica</button>
+    <i class="fsep"></i>
+    <button type="button" id="menuBtn" class="fmenu" title="Menu del monitor: layout, allarmi/audio/movimenti, trend, sala, altre funzioni, scollega" aria-label="Menu del monitor"><i></i><i></i><i></i></button>
+    <!-- comandi di prima: restano per il codice; si raggiungono dal menu del timer -->
+    <div class="fold" hidden>
+      <button id="clockReset" class="ghost small" title="Azzera solo l'orologio (parametri e sonde restano)">Azzera</button>
+      <button id="reset" class="act danger ghost" title="Azzera parametri, sonde, contatori e orologio (con conferma)">Azzera scenario…</button>
+      <div class="timing" id="timing">
         <div class="modes" id="modes">
-          <button data-t="0" class="mode" title="Il valore arriva all'istante (0 s). Sul tablet controller «Subito · 20 s» arriva in 20 s: qui per la stessa cosa scegli «20 s» e poi «▶ Avvia».">Scatto · 0 s</button>
-          <button data-t="10" class="mode">10 s</button>
-          <button data-t="20" class="mode">20 s</button>
-          <button data-t="30" class="mode">30 s</button>
-          <button data-t="60" class="mode">60 s</button>
-          <button data-t="120" class="mode">2 min</button>
+          <button data-t="0" class="mode">Subito</button><button data-t="10" class="mode">10 s</button><button data-t="30" class="mode">30 s</button>
+          <button data-t="60" class="mode">1 min</button><button data-t="120" class="mode">2 min</button>
           <label class="custom"><input type="number" id="customT" min="1" max="3600" placeholder="altro"> s</label>
         </div>
-      </div>
-      <div class="gobar" id="gobar" hidden>
-        <span id="pendSummary"></span>
-        <button id="go" class="yellow">▶ Avvia</button>
-        <button id="pendCancel" class="ghost">Scarta</button>
-      </div>
-      <div class="stopbar" id="stopbar" hidden>
-        <span id="runSummary"></span>
-        <button id="trCancel" class="danger">■ Interrompi</button>
+        <div class="gobar" id="gobar" hidden><span id="pendSummary"></span><button id="go" class="yellow">Applica</button><button id="pendCancel" class="ghost">Scarta</button></div>
       </div>
     </div>
-    <div class="spacer"></div>
-    <button id="reset" class="act danger ghost" title="Azzera parametri, sonde, contatori e orologio (con conferma)">Azzera scenario…</button>
   </footer>
+  <!-- foglio dei menu (☰, timer, Durata) -->
+  <div id="sheet6" class="sheet6" hidden><div class="sheetbox" role="dialog" aria-modal="true" aria-labelledby="sheetT">
+    <h2 id="sheetT"></h2><p id="sheetX"></p><div id="sheetB" class="sheetb"></div>
+    <div class="sheetfoot"><button type="button" id="sheetNo">Annulla</button></div></div></div>
 </div>
 <!-- costruzione di uno scenario a fasi (finestra a tutta altezza) -->
 <div id="scBuilder" class="scb" hidden>
@@ -626,9 +692,36 @@
   <div class="rcpsec">
     <div class="rcplab">Frequenza <b id="rcpRateT" class="rcprate">--</b></div>
     <input id="rcpRate" type="range" min="60" max="160" step="1" value="110" aria-label="Frequenza delle compressioni al minuto">
-    <button id="rcpTap" class="rcptap" title="Tocca (o premi la barra spaziatrice) a ogni compressione che vedi: dopo 5 tocchi la frequenza si imposta da sola">Batti il tempo</button>
-    <small id="rcpTapT" class="rcptapt">Tocca a ogni compressione che vedi (anche barra spaziatrice).</small>
   </div>
+  <!-- 05/12 metronomo del docente (solo con la RCP in corso): ritmo guida 80–140, clic, misura della frequenza dei partecipanti -->
+  <details id="met" class="rcpmet" hidden>
+    <summary><i id="metLed" class="metled" aria-hidden="true"></i><span class="rcplab">Metronomo · solo per te</span><b id="metSum" class="metsum">110/min</b></summary>
+    <p class="metnote">Il monitor non lo mostra: i partecipanti hanno un metronomo solo sui DAE (fase di RCP) e con il tasto RCP di alcuni monitor-defibrillatori.</p>
+    <div class="metrow">
+      <i id="metLedBig" class="metled big" aria-hidden="true"></i>
+      <div class="metcol">
+        <div class="metnum"><b id="metRateN">110</b><span id="metRateU">/min · nella fascia</span></div>
+        <div class="metsl"><button id="metMinus" aria-label="5 in meno">−</button>
+          <span class="metband"><input id="metRate" type="range" min="80" max="140" step="1" value="110" aria-label="Ritmo del metronomo"></span>
+          <button id="metPlus" aria-label="5 in più">+</button></div>
+        <div class="metticks"><span style="left:0%">80</span><span class="g" style="left:33.33%">100</span><span class="g" style="left:66.67%">120</span><span style="left:100%">140</span></div>
+        <button id="metAudio" class="metaudio">Audio spento · clic dal computer</button>
+      </div>
+    </div>
+    <div class="rcplab metcap">Misura la frequenza dei partecipanti</div>
+    <div class="metrow">
+      <button id="metPad" class="rcptap metpad">Batti il tempo<small>a ogni compressione</small></button>
+      <div class="metcol">
+        <div class="metnum"><b id="metMN">—</b><span id="metMU">/min</span></div>
+        <div id="metMV" class="metverd">nessuna misura</div>
+        <small id="metMD" class="metdet"></small>
+        <button id="metSend" class="primary" disabled>Riporta al monitor</button>
+        <label class="metcont"><input id="metCont" type="checkbox"> Aggiorna di continuo (ogni 4 battiti)</label>
+      </div>
+    </div>
+    <div class="metmon">Il monitor usa ora: <b id="metMon">110/min</b> <small id="metMonH"></small></div>
+    <small id="metMsg" class="metmsg"></small>
+  </details>
   <div class="rcpsec">
     <div class="rcprow"><span class="rcplab">Profondità</span>
       <span class="seg rcpseg" id="rcpDepth"><button data-v="shallow">Superficiale</button><button data-v="ok">Corretta</button><button data-v="deep">Troppo profonda</button></span></div>

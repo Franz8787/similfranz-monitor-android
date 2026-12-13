@@ -31,6 +31,17 @@ import java.util.Locale
 private const val kPinKey = "sf_pin"      // stesse chiavi dell'iPad (Settings.bundle)
 private const val kPortKey = "sf_port"
 private const val kEdition = "pubblica"
+// ANDROID (registro tecnico 13/12): righe del registro diagnostico (SFLog) copiate nel registro tecnico, per prefisso.
+// Solo testi tecnici scritti dal codice; il testo fra «» o "" (nomi, reti) diventa «…».
+private val kRegoleRegistro = listOf(
+    "collegamento diretto" to SFRegistro.WIFI_DIRECT, "canale Wi-Fi Direct" to SFRegistro.WIFI_DIRECT,
+    "Wi-Fi acceso dall'app" to SFRegistro.WIFI_DIRECT, "Wi-Fi spento" to SFRegistro.WIFI_DIRECT,
+    "wifi" to SFRegistro.RETE, "impostazioni Wi-Fi" to SFRegistro.RETE, "server HTTP" to SFRegistro.RETE, "avvio server" to SFRegistro.RETE,
+    "Bonjour" to SFRegistro.RETE, "aggiornamento" to SFRegistro.AGGIORNAMENTO,
+    "associazione" to SFRegistro.COLLEGAMENTO, "controller attivo" to SFRegistro.COLLEGAMENTO,
+    "layout:" to SFRegistro.STATO, "cambio layout" to SFRegistro.STATO, "tasto fisico" to SFRegistro.STATO, "tasti del guscio" to SFRegistro.STATO,
+    "consumi" to SFRegistro.STATO, "rendering" to SFRegistro.STATO, "ripresa" to SFRegistro.AVVIO, "Stato ripristinato" to SFRegistro.AVVIO,
+    "audio non disponibile" to SFRegistro.ERRORE, "voce: errore" to SFRegistro.ERRORE, "file controller mancante" to SFRegistro.ERRORE)
 private const val kLocationRequest = 71
 private var kScreenIdleMs = 30 * 60 * 1000L   // ANDROID (consumi 29/11): schermo libero di spegnersi dopo 30 minuti (vedi screenCheck)
 private var kRestAfterMs = 10 * 60 * 1000L   // ANDROID (consumi 29/11): non a schermo e nessuna richiesta da 10 minuti = riposo
@@ -202,8 +213,10 @@ class MainActivity : Activity() {
             pin = String.format(Locale.US, "%06d", SecureRandom().nextInt(1000000))
             prefs.setString(kPinKey, pin)
         }
+        if (pin != pinNascosto) { pinNascosto = pin; SFRegistro.nascondi("pin", pin, "‹PIN›") }     // ANDROID (registro tecnico 13/12): mai il PIN nel registro
         return pin
     }
+    private var pinNascosto: String? = null
 
     // Nome con cui il monitor compare nei controller (pannello (i) › Rinomina).
     // ANDROID: il nome di serie non è "similFranz Monitor 1" ma "similFranz Monitor <codice del tablet>" (vedi SFIdentity).
@@ -219,6 +232,12 @@ class MainActivity : Activity() {
 
     // MARK: - Ciclo di vita
 
+    /** ANDROID (aggiornamento con un clic 13/12): avviso in alto (versione disponibile, aggiornamento riuscito) */
+    fun updateToast(text: String, seconds: Double) { if (::monitor.isInitialized) monitor.menuToast(text, true, seconds) }
+    /** ANDROID (aggiornamento di monitor e controller 13/12): il controller ha chiesto di aggiornare il monitor */
+    fun openUpdatesFromController() { if (::monitor.isInitialized) monitor.openMonitorUpdates() }
+    fun closeUpdatesFromController() { if (::monitor.isInitialized) monitor.closeMonitorMenu() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)      // lo schermo resta acceso durante la simulazione
@@ -229,6 +248,12 @@ class MainActivity : Activity() {
         SFTasti.collega(this)                                                // ANDROID (tasti 01/12): processo dei tasti
         SFIdentity.ensure(prefs)                                             // al primo avvio: sf_device_uid + nome di serie
         ver = bundleVersion()
+        // ANDROID (registro tecnico 13/12): registro tecnico locale in Documenti › similFranz › log › monitor (SFRegistro, SFRegistroAndroid);
+        // dal registro diagnostico passano solo le righe con questi prefissi (testi tecnici del codice)
+        SFRegistroAndroid.avvia(this, "monitor", ver, "edizione $kEdition · codice " + SFIdentity.code())
+        SFRegistro.nascondi("monitor", monitorName(), "‹nome del monitor›")
+        currentPin()
+        SFLog.tap = { line -> SFRegistro.daDiagnostico(line, kRegoleRegistro) }
         SFLog.log(String.format(Locale.US, "avvio similFranz Monitor %s (%s, codice %s, «%s»)", ver, kEdition, SFIdentity.code(), monitorName()))
         SimulationState.appVersion = ver
 
@@ -278,6 +303,11 @@ class MainActivity : Activity() {
         // ANDROID (sala 22/11): fotocamera frontale e microfono in diretta per il controller che comanda (SFLiveCam.kt)
         SFLiveCam.attach(this)
         api.liveHandler = { kind, q, allowed -> SFLiveCam.handle(kind, q, allowed) }
+        // ANDROID (aggiornamento con un clic 13/12): ☰ › Aggiornamenti, controllo una volta al giorno, ponte per il controller
+        SFAggiorna.start(this, kEdition, ver) { val s = state.snapshot(); s.scenarioStarted && !s.scenarioEnded }
+        api.updateHandler = { what, q -> SFAggiorna.relay(what, q) }
+        api.updateInstall = { SFAggiorna.remoteInstall() }
+        SFAggiorna.controllerVersion = { api.recentClientVersion() }
         val slog = api.sessionLog
         logTimer?.invalidate()
         val api = this.api
@@ -314,7 +344,7 @@ class MainActivity : Activity() {
         api.control.onChange = {
             if (::direct.isInitialized) Uk.async { direct.republish() }      // ANDROID: l'annuncio dice chi sta comandando
             val o = api.control.owner()
-            SFLog.log(String.format(Locale.US, "controller attivo: %s", if (o != null) String.format(Locale.US, "%s (%s, %s)", o["name"], o["kind"], o["transport"]) else "nessuno"))
+            SFLog.log(String.format(Locale.US, "controller attivo: %s", if (o != null) String.format(Locale.US, "«%s» (%s, %s)", o["name"], o["kind"], o["transport"]) else "nessuno"))
             // ANDROID (PatientMode 27/11): il monitor si accorge che a comandarlo è similFranz PatientMode (tipo "patientmode") e lo dice
             // per qualche secondo con una fascia in alto; non resta niente a schermo (l'apparecchio simulato non va snaturato)
             val pmNow = o != null && o["kind"] == "patientmode"
@@ -341,6 +371,8 @@ class MainActivity : Activity() {
         // ANDROID: Wi-Fi Direct (SFDirect) al posto di Multipeer: il monitor crea la sua rete e la annuncia con
         // {type: monitor, name, id, ver, code, port} + credenziali; i controller usano lo stesso server HTTP.
         direct = SFDirect(this)
+        // ANDROID (Wi-Fi con internet 13/12): «Aggiornamenti» senza rete → la rete diretta lascia collegare il Wi-Fi normale e si riprova
+        SFAggiorna.fixNetwork = { done -> direct.letStationConnect(done) }
         direct.announce = { mapOf("name" to monitorName(), "id" to state.deviceId, "ver" to ver, "code" to SFIdentity.code(), "port" to port.toString(),
                                   "busy" to ((api.control.owner()?.get("name") as? String) ?: "")) }
         direct.onChange = { if (::monitor.isInitialized) monitor.updateInfoText() }
@@ -486,6 +518,9 @@ class MainActivity : Activity() {
         // ANDROID (guscio 25/11): con il monitor in primo piano Home = CARICA, tre pressioni rapide per uscire (SFTastiService)
         // ANDROID (tasti 01/12): lo stato va al processo dei tasti, le azioni tornano a tAzione
         SFTasti.azione = tAzione
+        // ANDROID (Wi-Fi con internet 13/12): tornando al monitor (per esempio da Impostazioni › Wi-Fi) senza Wi-Fi normale collegato
+        // e senza controller, la rete diretta gli lascia un momento per collegarsi (al più una volta al minuto)
+        if (::direct.isInitialized) Uk.after(3.0) { if (!direct.stationConnected()) direct.letStationConnect(null) }
         SFTasti.monitorAttivo(true)
         tastiGuardia(true)                                               // ANDROID (tasti 01/12)
     }
@@ -541,7 +576,11 @@ class MainActivity : Activity() {
         val ok = SFTastiGuardia.ripara(this, motivo)
         // abilitato ma non legato per più di due controlli di fila (~10 s): qualcosa non va, avviso anche qui
         tastiNonLegato = if (ok && !SFTasti.attivo) tastiNonLegato + 1 else 0
-        tastiMostraAvviso(!ok || tastiNonLegato >= 2)
+        // 01/12, decisione dell'utente: l'avviso solo a chi ha attivato i tasti almeno una volta (servizio abilitato o
+        // permesso dato dal computer); chi usa il tablet senza guscio non lo vede mai
+        val prefs = getSharedPreferences("sf_tasti", MODE_PRIVATE)
+        if (!prefs.getBoolean("usati", false) && (ok || SFTastiGuardia.permesso(this))) prefs.edit().putBoolean("usati", true).apply()
+        tastiMostraAvviso(prefs.getBoolean("usati", false) && (!ok || tastiNonLegato >= 2))
     }
     private fun tastiMostraAvviso(show: Boolean) {
         val v = tastiAvviso

@@ -47,7 +47,7 @@ class SFMonitorMenuPanel(private val host: UIView, private val m: MonitorViewCon
     private val pw = 380.0
     init {
         backgroundColor = UIColor.colorWithWhite(0, 0.35)
-        val bg = UIButton(bounds); bg.addTarget(UIControlEventTouchUpInside) { close() }; addSubview(bg)
+        val bg = UIButton(bounds); bg.addTarget(UIControlEventTouchUpInside) { if (SFAggiorna.updater?.working != true || !updatesShown) close() }; addSubview(bg)
         panel = UIView(CGRectMake(10, 10, pw, 100))
         panel.backgroundColor = MM_BG; panel.layer.cornerRadius = 14.0
         panel.layer.borderWidth = 1.0; panel.layer.borderColor = UIColor.colorWithWhite(1, 0.16)
@@ -55,6 +55,7 @@ class SFMonitorMenuPanel(private val host: UIView, private val m: MonitorViewCon
         uiTag = SF_MENU_TAG
         if (startAtLayouts) showLayouts() else showRoot()
     }
+    private var updatesShown = false          // ANDROID (aggiornamento con un clic 13/12): schermata «Aggiornamenti» aperta
     fun close() { removeFromSuperview() }
 
     private fun clear() { for (v in panel.subviews) v.removeFromSuperview() }
@@ -113,7 +114,7 @@ class SFMonitorMenuPanel(private val host: UIView, private val m: MonitorViewCon
         it.simulafranz.core.SimulationState.layoutCatalog().firstOrNull { it["id"] == id }?.get("name") ?: "Monitor generico"
 
     fun showRoot() {
-        clear()
+        clear(); updatesShown = false
         var y = header("similFranz Monitor", false)
         // ANDROID (menu ☰ 21/11): nome e versione in testa al menu (prima erano una targhetta sopra i layout)
         val vl = UILabel(CGRectMake(18, 40, pw - 80, 18)); vl.text = "versione " + SFVersionShown(); vl.textColor = MM_SUB; vl.font = UIFont.systemFontOfSize(13); panel.addSubview(vl)
@@ -123,8 +124,13 @@ class SFMonitorMenuPanel(private val host: UIView, private val m: MonitorViewCon
         y = row(y, "Layout", layoutName(m.layoutShown), id = "MENU-LAYOUT") { showLayouts() }
         y = row(y, "Volumi", "allarmi, battiti, voce", id = "MENU-VOLUMI") { close(); m.showVolumes() }
         y = tabletVolumeRow(y)
-        if (SFBlocca.pronto(Uk.ctx)) y = row(y, "Spegni lo schermo", "si riaccende con il tasto Home", arrow = false, id = "MENU-SPEGNI-SCHERMO") { close(); SFBlocca.spegni(Uk.ctx) }
+        if (SFBlocca.pronto(Uk.ctx)) y = row(y, "Spegni lo schermo", "si riaccende con il tasto Home (nel guscio: il tasto giallo)", arrow = false, id = "MENU-SPEGNI-SCHERMO") { close(); SFBlocca.spegni(Uk.ctx) }
         y = row(y, "Informazioni e collegamenti", "regia web, PIN, rete del tablet, versione", id = "MENU-RETI") { close(); m.showInfo() }      // ANDROID (audit 21/11): apre sempre (toggleInfo lo chiudeva se era già aperto)
+        // ANDROID (aggiornamento con un clic 13/12)
+        val nuova = SFAggiorna.updater?.knownNewer()
+        val altra = SFAggiorna.altraVersione()          // ANDROID (13/12): controller collegato con un'altra versione
+        y = row(y, "Aggiornamenti", if (altra != null) "versioni diverse: controller $altra" else if (nuova != null) "disponibile la versione $nuova" else "installata la " + SFVersionShown(),
+            if (altra != null) MM_RED else if (nuova != null) MM_GREEN else MM_TEXT, id = "MENU-AGGIORNA") { SFAggiorna.manuale(); showUpdates(true) }
         y = row(y, "Azzera lo scenario e spegni", null, MM_RED, false, "MENU-RESET") { close(); m.confirmResetScenario() }
         val v = UILabel(CGRectMake(18, y + 8, pw - 36, 18))
         v.text = String.format(Locale.US, "%s · codice %s · %s", SFIdentity.monitorName(), SFIdentity.code(), SFVersionShown())
@@ -158,6 +164,69 @@ class SFMonitorMenuPanel(private val host: UIView, private val m: MonitorViewCon
         y += 64
         y = row(y, "Rinomina, PIN e reti…", "pannello completo dei collegamenti", id = "MENU-PANNELLO") { close(); m.showInfo() }
         fit(y + 8)
+    }
+
+    // ANDROID (aggiornamento con un clic 13/12): stato dell'aggiornamento (SFUpdater) e un solo tasto per volta
+    private fun showWorking(u: SFUpdater) {
+        backgroundColor = UIColor.colorWithWhite(0, 0.88)
+        val h = 230.0
+        panel.frame = CGRectMake(Math.floor((bounds.width - pw) / 2), Math.floor((bounds.height - h) / 2), pw, h)
+        val sp = UIActivityIndicatorView(UIActivityIndicatorViewStyleWhiteLarge); sp.center = CGPointMake(pw / 2, 46.0); sp.startAnimating(); panel.addSubview(sp)
+        val (title, body) = when (u.stage) {
+            SFUpdater.Stage.DOWNLOADING -> String.format(Locale.US, "Scaricamento… %d %%", (u.fraction * 100).toInt()) to "Versione " + (u.offer?.version ?: "") + ". Non spegnere il tablet."
+            SFUpdater.Stage.CONFIRM -> "Tocca «Installa»" to "Nella finestra di Android tocca «Installa»."
+            else -> "Installazione in corso…" to "Il monitor si riavvia da solo tra pochi secondi. Non toccare niente."
+        }
+        val t = UILabel(CGRectMake(14, 84, pw - 28, 34)); t.text = title; t.textColor = MM_TEXT; t.font = UIFont.boldSystemFontOfSize(24)
+        t.textAlignment = NSTextAlignmentCenter; t.adjustsFontSizeToFitWidth = true; t.minimumScaleFactor = 0.7; t.accessibilityIdentifier = "AGG-STATO"; panel.addSubview(t)
+        val b = UILabel(CGRectMake(24, 126, pw - 48, 80)); b.text = body; b.textColor = MM_SUB; b.font = UIFont.systemFontOfSize(17)
+        b.textAlignment = NSTextAlignmentCenter; b.numberOfLines = 3; b.accessibilityIdentifier = "AGG-TESTO"; panel.addSubview(b)
+    }
+
+    /** ANDROID (aggiornamento di monitor e controller 13/12): aperto dal controller (il controllo lo avvia SFAggiorna) */
+    fun showUpdatesRemote() { showUpdates(false) }
+    private fun showUpdates(first: Boolean = false) {
+        val u = SFAggiorna.updater ?: return
+        clear(); updatesShown = true
+        u.onChange = { if (superview != null) showUpdates() else u.onChange = null }
+        // scaricamento, conferma e installazione: schermata scura a tutto schermo, riquadro al centro, niente uscita per sbaglio
+        if (u.working) { showWorking(u); return }
+        backgroundColor = UIColor.colorWithWhite(0, 0.35); panel.frame = CGRectMake(10, 10, pw, panel.frame.height)
+        var y = header("Aggiornamenti", true) { u.onChange = null; updatesShown = false; showRoot() }
+        if (first && !u.busy && u.stage != SFUpdater.Stage.CONFIRM) { u.check(true); return }
+        val o = u.offer
+        val (title, color) = when (u.stage) {
+            SFUpdater.Stage.CHECKING -> "Controllo in corso…" to MM_TEXT
+            SFUpdater.Stage.UP_TO_DATE -> "Il monitor è aggiornato" to MM_GREEN
+            SFUpdater.Stage.AVAILABLE -> ("Disponibile la versione " + (o?.version ?: "")) to MM_GREEN
+            SFUpdater.Stage.DOWNLOADING -> String.format(Locale.US, "Scaricamento… %d %%", (u.fraction * 100).toInt()) to MM_TEXT
+            SFUpdater.Stage.CONFIRM -> "Tocca «Installa»" to MM_GREEN
+            SFUpdater.Stage.ERROR -> "Non riuscito" to MM_RED
+            else -> "Aggiornamenti" to MM_TEXT
+        }
+        val t = UILabel(CGRectMake(18, y + 2, pw - 36, 26)); t.text = title; t.textColor = color; t.font = UIFont.boldSystemFontOfSize(18)
+        t.adjustsFontSizeToFitWidth = true; t.minimumScaleFactor = 0.7; t.accessibilityIdentifier = "AGG-STATO"; panel.addSubview(t); y += 34
+        val body = when (u.stage) {
+            SFUpdater.Stage.UP_TO_DATE -> "Versione installata: " + SFVersionShown() + "\nNon ci sono versioni più nuove."
+            SFUpdater.Stage.AVAILABLE -> "Installata: " + SFVersionShown() + "\n" + (o?.notes ?: "").take(420)
+            SFUpdater.Stage.DOWNLOADING -> "Non spegnere il tablet e non chiudere il monitor."
+            SFUpdater.Stage.CONFIRM -> "Nella finestra di Android tocca «Installa». Il monitor si chiude e si riapre da solo con la versione nuova."
+            SFUpdater.Stage.ERROR -> u.message
+            SFUpdater.Stage.CHECKING -> "Serve una rete Wi-Fi con internet."
+            else -> "Versione installata: " + SFVersionShown()
+        }
+        val lines = minOf(12, maxOf(2, body.split("\n").sumOf { 1 + it.length / 44 }))
+        val b = UILabel(CGRectMake(18, y, pw - 36, 20.0 * lines)); b.text = body; b.textColor = MM_SUB; b.font = UIFont.systemFontOfSize(14)
+        b.numberOfLines = lines; b.accessibilityIdentifier = "AGG-TESTO"; panel.addSubview(b); y += 20.0 * lines + 10
+        when (u.stage) {
+            SFUpdater.Stage.AVAILABLE -> y = row(y, "Aggiorna ora", "scarica e installa la versione " + (o?.version ?: ""), MM_GREEN, false, "AGG-INSTALLA") { u.install() }
+            SFUpdater.Stage.UP_TO_DATE, SFUpdater.Stage.ERROR, SFUpdater.Stage.IDLE -> {
+                if (u.stage == SFUpdater.Stage.ERROR && o != null) y = row(y, "Riprova l'aggiornamento", null, MM_GREEN, false, "AGG-INSTALLA") { u.install() }
+                y = row(y, "Controlla di nuovo", null, MM_TEXT, false, "AGG-CONTROLLA") { u.check(true) }
+            }
+            else -> {}
+        }
+        fit(y + 10)
     }
 
     // ANDROID (categorie dei layout 22/11): Layout ▸ apre le categorie (sotto-menu «Default» e «Personalizzati»),
@@ -300,6 +369,12 @@ internal fun MonitorViewController.openMonitorMenu(atLayouts: Boolean = false) {
     closeMonitorMenu()                                          // ANDROID (audit 21/11): mai due menu uno sopra l'altro
     host.addSubview(SFMonitorMenuPanel(host, this, atLayouts))
 }
+/** ANDROID (aggiornamento di monitor e controller 13/12): il controller ha chiesto l'aggiornamento: schermata «Aggiornamenti» */
+internal fun MonitorViewController.openMonitorUpdates() {
+    val host = SFSideBand.left?.superview ?: view
+    closeMonitorMenu()
+    val p = SFMonitorMenuPanel(host, this, false); host.addSubview(p); p.showUpdatesRemote()
+}
 internal fun MonitorViewController.closeMonitorMenu() {
     val host = SFSideBand.left?.superview ?: view
     for (v in host.subviews.filter { it.uiTag == SF_MENU_TAG }) v.removeFromSuperview()
@@ -312,6 +387,10 @@ internal fun MonitorViewController.refreshMenuStatus() {
     if (before != null) {
         for (n in now - before) menuToast("Controller collegato: $n", true)
         for (n in before - now) menuToast("Controller scollegato: $n", false)
+        // ANDROID (registro tecnico 13/12): senza il nome del controller
+        if (now.isNotEmpty()) SFAggiorna.avvisoVersioni()?.let { t -> menuToast(t, false, 10.0) }
+        if (now != before) it.simulafranz.core.SFRegistro.scrivi(it.simulafranz.core.SFRegistro.COLLEGAMENTO,
+            String.format(Locale.US, "controller collegati: %d (%d nuovi, %d scollegati)", now.size, (now - before).size, (before - now).size))
     }
     menuLastPeers = now
     // ANDROID (centrale 25/11): la risposta della Centrale Operativa al 12 derivazioni trasmesso compare qui, sopra ogni layout

@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- servizio che filtra i tasti Home, Indietro e App recenti (processo «:tasti»): non riceve eventi dello schermo -->
+<!-- servizio che filtra i tasti Home, Indietro e App recenti (processo «:tasti»).
+     ANDROID (aggiornamento di monitor e controller 13/12): riceve SOLO gli eventi delle finestre dell'installatore di Android
+     (packageNames), per confermare «Installa» durante un aggiornamento del monitor chiesto dal controller (SFConfermaInstalla).
+     Nessun evento delle altre app, nemmeno del monitor. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeViewClicked"
-    android:packageNames="it.simulafranz.monitor.nessuno"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:packageNames="com.android.packageinstaller,com.google.android.packageinstaller"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagRequestFilterKeyEvents"
+    android:accessibilityFlags="flagRequestFilterKeyEvents|flagReportViewIds"
     android:canRequestFilterKeyEvents="true"
-    android:canRetrieveWindowContent="false"
+    android:canRetrieveWindowContent="true"
     android:description="@string/doppio_home_desc" />

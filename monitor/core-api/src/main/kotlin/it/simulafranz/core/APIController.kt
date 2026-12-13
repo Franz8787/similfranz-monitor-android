@@ -173,6 +173,16 @@ class APIController(
     // ANDROID (sala 22/11): fotocamera frontale e microfono del monitor in diretta per il controller che comanda (vedi SFLiveCam
     // nell'app). kind = "video" | "audio" | "status"; allowed() dice, durante il flusso, se chi guarda comanda ancora.
     // null = funzione assente (404). Niente viene salvato.
+    /** ANDROID (aggiornamento con un clic 13/12): ponte verso GitHub per il controller (vedi SFAggiorna nell'app) */
+    var updateHandler: ((what: String, query: String) -> SLHTTPResponse)? = null
+    /** ANDROID (aggiornamento di monitor e controller 13/12): POST /api/v1/update/install = il controller che comanda chiede al
+     *  monitor di aggiornarsi da solo (scarica con la SUA internet, controlla e installa). Risponde subito con lo stato. */
+    var updateInstall: (() -> SLHTTPResponse)? = null
+    /** ultima versione dichiarata da un controller Android autorizzato (X-SimulaFranz-Client-Version) e quando (orologio dell'API) */
+    @Volatile var clientVersion: String? = null; private set
+    @Volatile var clientVersionAt = 0.0; private set
+    /** versione del controller vista negli ultimi `s` secondi, oppure null */
+    fun recentClientVersion(s: Double = 30.0): String? = if (clientVersion != null && clock() - clientVersionAt <= s) clientVersion else null
     var liveHandler: ((kind: String, query: String, allowed: () -> Boolean) -> SLHTTPResponse)? = null
 
     init {
@@ -194,6 +204,8 @@ class APIController(
             val pin = pinProvider?.invoke()
             if (token != null && pin != null && SLConstantTimeEquals(token, pin)) {
                 failures.remove(ip)
+                // ANDROID (aggiornamento di monitor e controller 13/12): versione del controller Android che chiama (avviso «versioni diverse»)
+                SLClean(req.headers["x-simulafranz-client-version"], "0123456789.-+abcdefghijklmnopqrstuvwxyz", 24)?.let { clientVersion = it; clientVersionAt = now }
                 if (req.headers["x-simulafranz-device"] == "oximeter") state.noteOximeterSeen()   // il saturimetro è in linea
                 return null
             }
@@ -249,7 +261,42 @@ class APIController(
             "controller" to info))
     }
 
+    // ANDROID (registro tecnico 13/12): ogni comando ricevuto (POST) e ogni richiesta rifiutata va nel registro tecnico
+    // (SFRegistro): percorso, nome del comando, parametri in sintesi (numeri e parole-codice, mai testi liberi né PIN), chi lo
+    // manda (tipo e canale, non il nome) ed esito con il motivo del rifiuto. Le letture riuscite (GET) no: sono di continuo.
     fun handle(request: SLHTTPRequest): SLHTTPResponse {
+        val r = handleInner(request)
+        try { traccia(request, r) } catch (e: Exception) {}
+        return r
+    }
+    private fun traccia(req: SLHTTPRequest, r: SLHTTPResponse) {
+        if (SFRegistro.dir == null) return
+        val p = req.path; val m = req.method
+        if (!p.startsWith("/api/v1/")) return
+        val rifiuto = r.status == 401 || r.status == 403 || r.status == 423 || r.status == 429 || (r.status >= 400 && m == "POST")
+        if (m != "POST" && !rifiuto) return
+        val kind = SLClean(req.headers["x-simulafranz-client-kind"], "abcdefghijklmnopqrstuvwxyz0123456789_-", 16)
+        val dev = SLClean(req.headers["x-simulafranz-device"], "abcdefghijklmnopqrstuvwxyz0123456789_-", 16)
+        val remote = req.remoteAddress ?: "?"
+        val chi = (dev ?: kind ?: if (req.headers["x-simulafranz-client"] != null) "app" else "web") + (if (remote.startsWith("peer:") || remote.removePrefix("peer:").startsWith("192.168.49.")) " (Wi-Fi Direct)" else " (" + remote + ")")
+        val corpo = if (m == "POST") (try { SLJson(req.body) } catch (e: Exception) { null }) as? Map<*, *> else null
+        val cosa = when {
+            corpo == null -> ""
+            p == "/api/v1/command" -> sfCodice(corpo["command"]) + " " + SFRegistro.sintesi(corpo.filterKeys { it != "command" })
+            p == "/api/v1/archive" -> if (corpo.containsKey("delete")) "elimina una simulazione salvata" else "salva una simulazione (" + corpo.size + " campi)"
+            p == "/api/v1/scenarios" -> sfCodice(corpo["action"]) + (corpo["phase"]?.let { " fase=" + SLIntegerValue(it) } ?: "")
+            p == "/api/v1/pair" -> "richiesta di associazione"
+            else -> SFRegistro.sintesi(corpo)
+        }.trim()
+        val esito = if (r.status < 400) "ok" else {
+            val err = try { ((SLJson(r.body) as? Map<*, *>)?.get("error") as? String) } catch (e: Exception) { null }
+            "RIFIUTATO " + r.status + (err?.let { " " + it.take(60) } ?: "")
+        }
+        SFRegistro.scrivi(SFRegistro.COMANDO, (if (rifiuto) "rifiutato " else "") + m + " " + p + (if (cosa.isNotEmpty()) " " + cosa else "") + " da " + chi + " -> " + esito)
+    }
+    private fun sfCodice(v: Any?): String = (v as? String)?.let { if (Regex("^[A-Za-z0-9_.:-]{1,40}$").matches(it)) it else "?" } ?: "?"
+
+    private fun handleInner(request: SLHTTPRequest): SLHTTPResponse {
         val req = request
         val m = req.method
         val p = req.path
@@ -565,6 +612,22 @@ class APIController(
             deny = checkControl(c); if (deny != null) return deny
             val cid = c[0]
             return lh(p.substring("/api/v1/live/".length), req.query ?: "", { control.infoFor(cid)["mine"] == true })
+        }
+        // ANDROID (aggiornamento con un clic 13/12): il monitor fa da ponte verso GitHub per il controller collegato alla
+        // sua rete (che non ha internet): /api/v1/update/manifest e /api/v1/update/file?name=… (solo client autorizzati)
+        if (p == "/api/v1/update/install") {
+            val ui = updateInstall ?: return SLError(404, "not found")
+            if (m != "POST") return SLError(405, "method not allowed")
+            var deny = checkAuth(req); if (deny != null) return deny
+            val c = clientOf(req) ?: return SLError(403, "a follower device cannot update the monitor")
+            deny = checkControl(c); if (deny != null) return deny
+            return ui()
+        }
+        if (p.startsWith("/api/v1/update/")) {
+            val uh = updateHandler ?: return SLError(404, "not found")
+            if (m != "GET") return SLError(405, "method not allowed")
+            val deny = checkAuth(req); if (deny != null) return deny
+            return uh(p.substring("/api/v1/update/".length), req.query ?: "")
         }
         return SLError(404, "not found")
     }

@@ -107,6 +107,7 @@ class CtlDebriefView(val model: CtlModel, val archive: Map<String, Any?>? = null
     // ANDROID: prefersStatusBarHidden / supportedInterfaceOrientations non servono (schermo intero, sempre orizzontale)
 
     override fun viewDidLoad() {
+        view.sfTestoLibero = true            // ANDROID (registro tecnico 13/12): testi dell'utente: nel registro tecnico solo gli id dei tasti
         super.viewDidLoad()
         view.backgroundColor = CTL_BG
         val W = CTL_W                                                       // ANDROID (BugFixController 3): tela larga
@@ -368,6 +369,7 @@ class CtlDebriefView(val model: CtlModel, val archive: Map<String, Any?>? = null
 
     private fun pickSession() {
         val a = CtlSheet.actions("Sessioni registrate", "Una sessione per ogni simulazione: si apre da sola quando avvii uno scenario o azzeri lo scenario.")
+        a.testoLibero = true      // ANDROID (registro tecnico 13/12)
         for (m in (this.m.logSessions ?: emptyList()).reversed()) {
             if (debInt(m["entries"]) == 0 && m["current"] != true) continue
             val sid = debInt(m["id"]); val cur = m["current"] == true

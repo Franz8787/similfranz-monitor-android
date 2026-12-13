@@ -84,6 +84,9 @@ open class UIView(frame: CGRect = CGRect()) : ViewGroup(Uk.ctx) {
     var userInteractionEnabled: Boolean = true
     var uiTag: Int = 0
     var accessibilityIdentifier: String? = null
+    /** ANDROID (registro tecnico 13/12): qui dentro ci sono testi scritti da chi usa l'app (nomi di stati, scenari, simulazioni):
+     *  il registro tecnico scrive i tocchi senza il titolo dei pulsanti (vedi UkTraccia) */
+    var sfTestoLibero = false
     var opaque: Boolean = false
     var contentMode: Int = 0
     private var tint: UIColor? = null

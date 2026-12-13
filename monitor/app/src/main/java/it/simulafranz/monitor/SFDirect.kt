@@ -143,9 +143,49 @@ class SFDirect(private val ctx: Context) {
         retryPending = true
         Uk.after(after) { retryPending = false; if (running) ensureGroup() }
     }
+    // ANDROID (Wi-Fi con internet 13/12): su questo tablet, se la rete Wi-Fi Direct esiste PRIMA che il Wi-Fi normale si
+    // colleghi, il Wi-Fi normale non si collega più (provato: rete diretta sul canale 6, rete di casa a 5 GHz, nessun
+    // tentativo di collegamento); se si collega prima lui, le due reti convivono. Senza Wi-Fi normale niente aggiornamenti
+    // né regia web. Quindi: (1) prima di creare la rete diretta si aspetta qualche secondo che il Wi-Fi normale si colleghi,
+    // ma solo se una rete salvata è a portata; (2) letStationConnect() chiude un momento la rete diretta per lasciarlo
+    // collegare (mai con un controller collegato) e poi la ricrea.
+    private var holdSince = 0.0
+    private var yielding = false
+    private var lastYield = -1000.0
+    fun stationConnected(): Boolean = try { @Suppress("DEPRECATION") val i = wifi.connectionInfo; i != null && i.networkId != -1 && i.ipAddress != 0 } catch (e: Exception) { false }
+    /** 1 = una rete Wi-Fi salvata è a portata, 0 = non si sa (elenco delle reti vuoto), -1 = nessuna rete salvata a portata */
+    private fun savedNetworkInRange(): Int = try {
+        @Suppress("DEPRECATION") val saved = (wifi.configuredNetworks ?: emptyList()).mapNotNull { it.SSID?.trim('"') }.filter { it.isNotEmpty() && !it.startsWith("DIRECT-") }.toSet()
+        val seen = (wifi.scanResults ?: emptyList()).mapNotNull { it.SSID }.toSet()
+        if (saved.isEmpty()) -1 else if (seen.isEmpty()) 0 else if (saved.any { it in seen }) 1 else -1
+    } catch (e: Exception) { -1 }
+    /** chiude un momento la rete diretta perché il Wi-Fi normale si colleghi; done(true) se alla fine è collegato */
+    fun letStationConnect(done: ((Boolean) -> Unit)?) {
+        val p = p2p; val ch = channel
+        val now = CACurrentMediaTime()
+        if (stationConnected()) { done?.invoke(true); return }
+        if (!running || sleeping || yielding || p == null || ch == null || !wifi.isWifiEnabled || hasClient() || savedNetworkInRange() < 0 || now - lastYield < 60) { done?.invoke(false); return }
+        yielding = true; lastYield = now
+        SFLog.log("collegamento diretto: rete Wi-Fi Direct chiusa un momento per far collegare il Wi-Fi con internet")
+        try { p.clearLocalServices(ch, null); p.stopPeerDiscovery(ch, null); p.removeGroup(ch, null) } catch (e: Exception) {}
+        searching = false; service = null
+        try { @Suppress("DEPRECATION") wifi.startScan(); wifi.reconnect() } catch (e: Exception) {}
+        var n = 0
+        fun poll() {
+            n++
+            val ok = stationConnected()
+            if (!ok && n < 15 && running) { Uk.after(1.0) { poll() }; return }
+            yielding = false; holdSince = 0.0
+            SFLog.log(if (ok) "collegamento diretto: Wi-Fi con internet collegato, la rete Wi-Fi Direct riparte" else "collegamento diretto: il Wi-Fi con internet non si è collegato, la rete Wi-Fi Direct riparte")
+            ensureGroup()
+            done?.invoke(ok)
+        }
+        Uk.after(1.5) { poll() }
+    }
+
     private fun ensureGroup() {
         val p = p2p ?: return; val ch = channel ?: return
-        if (creating || sleeping) return
+        if (creating || sleeping || yielding) return
         if (!wifi.isWifiEnabled) {
             if (lastError != "Wi-Fi spento") { lastError = "Wi-Fi spento"; ssid = null; passphrase = null; service = null; SFLog.log("collegamento diretto: Wi-Fi spento, rete Wi-Fi Direct non disponibile"); onChange?.invoke() }
             return
@@ -156,6 +196,14 @@ class SFDirect(private val ctx: Context) {
                 if (g != null && g.isGroupOwner) { have(g); return@requestGroupInfo }
                 if (g != null) {      // in un gruppo altrui (non dovrebbe capitare): lo si lascia e si crea il proprio
                     p.removeGroup(ch, null); retryGroup(1.5); return@requestGroupInfo
+                }
+                // (1) si lascia prima collegare il Wi-Fi normale: fino a 10 s se una rete salvata è a portata, 4 s se non si sa
+                if (!stationConnected()) {
+                    val r = savedNetworkInRange(); val now = CACurrentMediaTime()
+                    if (r >= 0) {
+                        if (holdSince == 0.0) { holdSince = now; SFLog.log("collegamento diretto: aspetto che il Wi-Fi con internet si colleghi prima di creare la rete Wi-Fi Direct") }
+                        if (now - holdSince < (if (r == 1) 10.0 else 4.0)) { retryGroup(1.0); return@requestGroupInfo }
+                    }
                 }
                 creating = true
                 p.createGroup(ch, object : WifiP2pManager.ActionListener {
@@ -178,7 +226,7 @@ class SFDirect(private val ctx: Context) {
 
     private fun have(g: WifiP2pGroup) {
         val changed = g.networkName != ssid || g.passphrase != passphrase
-        ssid = g.networkName; passphrase = g.passphrase; lastError = null
+        ssid = g.networkName; passphrase = g.passphrase; lastError = null; holdSince = 0.0
         if (changed) { SFLog.log(String.format(Locale.US, "collegamento diretto: rete %s pronta", ssid)); service = null }
         publish()
         if (changed) onChange?.invoke()

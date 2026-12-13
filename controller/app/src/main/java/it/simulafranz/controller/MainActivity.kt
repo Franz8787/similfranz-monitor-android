@@ -14,12 +14,24 @@ import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import it.simulafranz.core.SFLog
+import it.simulafranz.core.SFRegistro
 import it.simulafranz.uk.*
 import java.net.URLDecoder
 import java.util.Locale
 
 private const val kLocationRequest = 72
 private var kScreenIdleMs = 10 * 60 * 1000L   // ANDROID (consumi 29/11)
+
+// ANDROID (registro tecnico 13/12): righe del registro diagnostico (SFLog) copiate nel registro tecnico, per prefisso
+private val kRegoleRegistroCtl = listOf(
+    "ricerca dei monitor" to SFRegistro.WIFI_DIRECT, "monitor trovato" to SFRegistro.WIFI_DIRECT, "la rete di" to SFRegistro.WIFI_DIRECT,
+    "ricerca Wi-Fi Direct" to SFRegistro.WIFI_DIRECT, "canale Wi-Fi Direct" to SFRegistro.WIFI_DIRECT, "rete del monitor" to SFRegistro.WIFI_DIRECT,
+    "non ancora nella rete" to SFRegistro.WIFI_DIRECT, "in attesa della rete" to SFRegistro.WIFI_DIRECT, "prova del monitor" to SFRegistro.WIFI_DIRECT,
+    "Wi-Fi acceso" to SFRegistro.WIFI_DIRECT, "Wi-Fi spento" to SFRegistro.WIFI_DIRECT,
+    "collegamento a " to SFRegistro.COLLEGAMENTO, "COLLEGATO a" to SFRegistro.COLLEGAMENTO, "collegamento con" to SFRegistro.COLLEGAMENTO,
+    "il monitor non risponde" to SFRegistro.COLLEGAMENTO, "autorizzato dal monitor" to SFRegistro.COLLEGAMENTO, "associazione" to SFRegistro.COLLEGAMENTO,
+    "richiesta fallita" to SFRegistro.RETE, "aggiornamento" to SFRegistro.AGGIORNAMENTO, "volkey" to SFRegistro.STATO, "consumi" to SFRegistro.STATO,
+    "Storia Sim chiusa" to SFRegistro.SCHERMATA, "fine scenario" to SFRegistro.STATO, "azzeramento in sospeso" to SFRegistro.STATO)
 
 class MainActivity : Activity() {
     private lateinit var model: CtlModel
@@ -51,6 +63,11 @@ class MainActivity : Activity() {
         SFLog.directory = cacheDir
         val prefs = CtlAndroidPrefs(this)
         CtlIdentity.ensure(prefs)
+        // ANDROID (registro tecnico 13/12): registro tecnico locale in Documenti › similFranz › log › controller (SFRegistro);
+        // dal registro diagnostico passano solo le righe con questi prefissi (testi tecnici del codice, nomi fra «» o "" tolti)
+        SFRegistroAndroid.avvia(this, "controller", version(), "edizione " + (if (CTL_EDITION_TAG.isEmpty()) "pubblica" else "privata") + " · codice " + CtlIdentity.code())
+        SFRegistro.nascondi("controller", CtlIdentity.controllerName(), "‹nome del controller›")
+        SFLog.tap = { line -> SFRegistro.daDiagnostico(line, kRegoleRegistroCtl) }
         SFLog.log(String.format(Locale.US, "avvio similFranz Controller %s (codice %s, «%s»)", version(), CtlIdentity.code(), CtlIdentity.controllerName()))
 
         val dm = DisplayMetrics()
@@ -66,6 +83,7 @@ class MainActivity : Activity() {
         UIViewController.host = rv.canvas
         model = CtlModel(this, prefs)
         vc = CtlViewController(model)
+        CtlTastiVolume.install(model, this)      // ANDROID (tasti del volume 13/12): collegati, + e − chiedono a quale dispositivo vanno
         setContentView(rv)
         rv.canvas.addSubview(vc.view)
         hideBars()
@@ -91,6 +109,13 @@ class MainActivity : Activity() {
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN)
             CtlTouchDownAt = CACurrentMediaTime() - (android.os.SystemClock.uptimeMillis() - ev.eventTime) / 1000.0
         return super.dispatchTouchEvent(ev)
+    }
+
+    // ANDROID (tasti del volume 13/12, come l'iPad del 05/12): collegati a un monitor i tasti fisici + e − li gestisce
+    // CtlTastiVolume (pannello «Di quale dispositivo…», indicatore); scollegati passano al sistema come sempre
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (::model.isInitialized && CtlTastiVolume.handleKey(event)) return true
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

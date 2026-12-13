@@ -52,6 +52,8 @@ class CtlSheet(val title: String?, val message: String?) {
     var alert = false
     var hasCancel = true
     var idPrefix = "sheet"
+    /** ANDROID (registro tecnico 13/12): le voci sono testi dell'utente (nomi di sessioni, stati…): nel registro tecnico solo gli id */
+    var testoLibero = false
 
     lateinit var root: UIView; private set
     private lateinit var card: UIView
@@ -82,6 +84,8 @@ class CtlSheet(val title: String?, val message: String?) {
         val host = UIViewController.host ?: return
         val W = UIViewController.designWidth; val H = UIViewController.designHeight
         root = UIView(CGRectMake(0, 0, W, H)); root.accessibilityIdentifier = "$idPrefix.root"
+        root.sfTestoLibero = testoLibero
+        UkTraccia.schermata(if (alert) "conferma" else "pannello", title)       // ANDROID (registro tecnico 13/12)
         val dim = UIControl(CGRectMake(0, 0, W, H)); dim.backgroundColor = UIColor.colorWithWhite(0, 0.62); dim.accessibilityIdentifier = "$idPrefix.outside"
         dim.addTarget(UIControlEventTouchUpInside) { if (!alert) cancel() }
         root.addSubview(dim)

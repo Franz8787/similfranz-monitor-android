@@ -98,6 +98,9 @@ class SFConnectPanel(screen: CGRect) : UIView(CGRectMake(floor((screen.width - k
         label(CGRectMake(20, 12, 520, 34), main, 25, true, CP_WHITE).text = "Collegamento del controller"
         version = label(CGRectMake(kPW - 420, 18, 400, 22), main, 13, false, CP_GREY)
         version.textAlignment = NSTextAlignmentRight
+        // ANDROID (registro tecnico 13/12): dove sta il registro tecnico (sola lettura)
+        val reg = label(CGRectMake(kPW - 520, 38, 500, 16), main, 12, false, CP_GREY); reg.textAlignment = NSTextAlignmentRight
+        reg.text = "Registro tecnico: " + SFRegistroAndroid.dove; reg.accessibilityIdentifier = "INFO-REGISTRO"
 
         // chi comanda adesso
         val strip = card(CGRectMake(20, 56, kPW - 40, 42), main)

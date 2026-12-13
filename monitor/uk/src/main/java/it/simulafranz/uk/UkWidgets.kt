@@ -638,6 +638,7 @@ class UIAlertController(var title: String?, var message: String?) {
 
     fun present() {
         if (!Uk.onMain()) { Uk.async { present() }; return }
+        UkTraccia.schermata("avviso", title)          // ANDROID (registro tecnico 13/12)
         try {
             val ctx = Uk.ctx
             val b = AlertDialog.Builder(ctx)
@@ -646,14 +647,14 @@ class UIAlertController(var title: String?, var message: String?) {
             if (others.size > 2) {
                 // più di due scelte: elenco (qui il messaggio non può comparire insieme all'elenco: va nel titolo)
                 b.setTitle(listOfNotNull(title, message).filter { it.isNotEmpty() }.joinToString("\n"))
-                b.setItems(others.map { it.title }.toTypedArray()) { _, i -> others[i].handler?.invoke() }
+                b.setItems(others.map { it.title }.toTypedArray()) { _, i -> UkTraccia.schermata("scelta nell'avviso", others[i].title); others[i].handler?.invoke() }
             } else {
                 if (!title.isNullOrEmpty()) b.setTitle(title)
                 if (!message.isNullOrEmpty()) b.setMessage(message)
-                if (others.isNotEmpty()) b.setPositiveButton(others.last().title) { _, _ -> others.last().handler?.invoke() }
-                if (others.size == 2) b.setNeutralButton(others[0].title) { _, _ -> others[0].handler?.invoke() }
+                if (others.isNotEmpty()) b.setPositiveButton(others.last().title) { _, _ -> UkTraccia.schermata("scelta nell'avviso", others.last().title); others.last().handler?.invoke() }
+                if (others.size == 2) b.setNeutralButton(others[0].title) { _, _ -> UkTraccia.schermata("scelta nell'avviso", others[0].title); others[0].handler?.invoke() }
             }
-            if (cancel != null) b.setNegativeButton(cancel.title) { _, _ -> cancel.handler?.invoke() }
+            if (cancel != null) b.setNegativeButton(cancel.title) { _, _ -> UkTraccia.schermata("scelta nell'avviso", cancel.title); cancel.handler?.invoke() }
             if (textFields.isNotEmpty()) b.setView(Fields(ctx, textFields))
             b.setCancelable(cancel != null || actions.isEmpty())
             b.setOnCancelListener { cancel?.handler?.invoke() }

@@ -24,6 +24,11 @@
          pm grant it.simulafranz.monitor android.permission.WRITE_SECURE_SETTINGS) l'app lo rimette da sola (SFTastiGuardia) -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- ANDROID (aggiornamento con un clic 13/12): ☰ › Aggiornamenti installa l'APK scaricato (Android chiede sempre conferma) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- ANDROID (registro tecnico 13/12): registro tecnico in Documenti › similFranz › log (Android 9; lo dà scripts/installa.sh) -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <application
         android:label="@string/app_name_long"
         android:icon="@mipmap/ic_launcher"

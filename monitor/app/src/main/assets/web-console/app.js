@@ -4,6 +4,22 @@
 (function () {
   'use strict';
   if (window.SF_PHONE) return;     // su telefoni e tablet la console non parte (vedi index.html)
+  // ASPETTO (05/12): scuro di serie, chiaro dal menu ☰ › Aspetto (localStorage «sf_theme»); senza scelta segue il sistema
+  // (prefers-color-scheme). La classe «light» su <html> la mette già index.html prima del CSS; qui il cambio dal vivo.
+  // Disegni fatti a mano (righello, trend, miniature ECG): TH(scuro, chiaro) al momento del disegno + themeHooks al cambio.
+  function isLight() { return document.documentElement.classList.contains('light'); }
+  function TH(d, l) { return isLight() ? l : d; }
+  var themeHooks = [];
+  function themeSaved() { try { var t = localStorage.getItem('sf_theme'); return t === 'light' || t === 'dark' ? t : null; } catch (e) { return null; } }
+  function applyTheme(t, save) {
+    document.documentElement.classList.toggle('light', t === 'light');
+    if (save) { try { localStorage.setItem('sf_theme', t); } catch (e) {} }
+    themeHooks.forEach(function (f) { try { f(); } catch (e) {} });
+  }
+  if (window.matchMedia) {
+    var mqLight = matchMedia('(prefers-color-scheme: light)'), mqF = function () { if (!themeSaved()) applyTheme(mqLight.matches ? 'light' : 'dark', false); };
+    if (mqLight.addEventListener) mqLight.addEventListener('change', mqF); else if (mqLight.addListener) mqLight.addListener(mqF);
+  }
   var RHYTHMS = {
     sinus: 'Sinusale', sinus_tachycardia: 'Tachicardia sinusale', sinus_bradycardia: 'Bradicardia sinusale',
     afib: 'Fibrillazione atriale', vt_pulse: 'TV con polso', vt: 'TV senza polso', vf: 'Fibrillazione ventricolare',
@@ -16,9 +32,12 @@
   var RCODE = { vt: 'TV', vf: 'FV', asystole: 'Asy', pea: 'PEA' };
   function isArrestR(r) { return NOPULSE.indexOf(r) >= 0; }
   // sensori: nome, colore (come sul monitor), scheda dei controlli da evidenziare, posizione predefinita
+  // colori dei sensori nel tema chiaro (gettoni clinici del controller § 8)
+  var SENS_L = { ecg: '#177A40', spo2: '#0E7395', nibp: '#A73D69', art: '#B1393E', etco2: '#886518', temp: '#7B4CB4', pads: '#B04207', oxi: '#1F6E9C' };
+  function sensCol(k) { return isLight() ? SENS_L[k] || '#47515C' : SENS[k].color; }
   var SENS = {
     ecg:   { name: 'ECG',     full: 'Elettrodi ECG',          color: '#33ff59', panel: 'patient', card: 'card_rhythm', def: 'chest' },
-    spo2:  { name: 'SpO₂',    full: 'Sonda SpO₂',             color: '#33e6ff', panel: 'patient', card: 'card_resp',   def: 'finger_l2' },
+    spo2:  { name: 'SpO₂',    full: 'Sonda SpO₂',             color: '#33e6ff', panel: 'patient', card: 'card_spo2',   def: 'finger_l2' },
     nibp:  { name: 'NIBP',    full: 'Bracciale NIBP',         color: '#f0557a', panel: 'patient', card: 'card_bp',     def: 'upper_arm_r' },
     art:   { name: 'ART',     full: 'Linea arteriosa',        color: '#ff3b30', panel: 'patient', card: 'card_bp',     def: 'radial_l' },
     etco2: { name: 'EtCO₂',   full: 'Capnografia',            color: '#ffe033', panel: 'patient', card: 'card_resp',   def: 'airway' },
@@ -48,7 +67,8 @@
   var DMODE = { off: 'spento', aed: 'DAE', manual: 'manuale', pacer: 'pacer' };
   var LIMITS = ['hr_low', 'hr_high', 'spo2_low', 'sys_low', 'sys_high', 'rr_low', 'rr_high', 'etco2_low', 'etco2_high'];
   // pannelli della plancia: card dei parametri + pannelli secondari
-  var CARDS = ['card_rhythm', 'card_bp', 'card_resp', 'card_exam', 'card_physio', 'panel_defib', 'panel_monitor', 'panel_oxi', 'panel_alarms'];
+  var CARDS = ['card_rhythm', 'card_bp', 'card_spo2', 'card_resp', 'card_exam', 'card_physio', 'panel_defib', 'panel_monitor', 'panel_oxi', 'panel_alarms',
+               'panel_lines', 'panel_vent', 'panel_distr', 'panel_labs', 'panel_trend', 'panel_dae'];      // 05/12 REGIA v6 (iPad, portata su Android 13/12): + SpO₂, DAE, avanzate
 
   var $ = function (id) { return document.getElementById(id); };
   var all = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
@@ -161,6 +181,7 @@
     if (j.scenarios) setScenarios(j.scenarios);
     if (j.scenario) onScenario(j.scenario);
     if (j.log_next !== undefined) logSync(j.log_next, j.log_session);
+    if (j.tablet !== undefined) R6.tab = j.tablet;                // 05/12 REGIA v6: batteria e volume del monitor nella barra di stato
     if (j._status === 423) { msg('Comando non eseguito: il monitor è comandato da un altro controller', true); return; }
     if (j._status === 503) { msg('Monitor occupato (troppe connessioni): comando non eseguito, riprova tra un attimo', true); return; }   // ANDROID (fix analisi 22/11, BUG-11)
     // ANDROID (fix analisi 22/11, BUG-09): il monitor rifiuta il secondo esito della stessa scarica
@@ -286,6 +307,7 @@
       if (j && (j._status === 401 || j._status === 429)) { failures++; setConn(false, 'il monitor chiede il PIN'); handle(j, true); return; }
       // ANDROID (fix analisi 22/11, BUG-11): occupato anche dopo i nuovi tentativi: conta come lettura mancata, non «collegato»
       if (j && j._status === 503) { failures++; setConn(false, 'monitor occupato (troppe connessioni): riprovo'); return; }
+      R6.rtt = Date.now() - pollAt;                               // 05/12 REGIA v6: «Intensità collegamento»
       var wasDown = failures > 0, first = !monOnline;
       failures = 0; setConn(true, 'collegato al monitor');      // ANDROID (affordance 22/11, W-08): niente nome ripetuto
       if (seqAtStart !== cmdSeq) return;        // nel frattempo è partito un comando: lettura superata
@@ -350,7 +372,7 @@
   // ANDROID (fix analisi 22/11, BUG-04): ogni messaggio resta almeno MSG_MIN_MS (la lettura dello stato ogni 0,5 s non lo
   // cancella prima); un errore (err = true, in rosso) non lo cancella nemmeno la risposta di un comando partito subito dopo
   // (MSG_ERR_CMD_MS). Un messaggio nuovo sostituisce sempre il precedente. «… adeguata …» resta finché non ne arriva un altro.
-  var msgAt = 0, msgErr = false, MSG_MIN_MS = 6000, MSG_ERR_CMD_MS = 2500;
+  var msgAt = 0, msgErr = false, MSG_MIN_MS = 3000, MSG_ERR_CMD_MS = 2500, msgT = null;     // 05/12 REGIA v6: 3 s come il controller
   // ANDROID (affordance 22/11, W-04): tre aspetti — ✓ verde per le conferme del monitor, ✕ rosso per gli errori, ⓘ azzurro per gli
   // avvisi (prima tutto ambra, il colore degli avvisi). L'aspetto si ricava dal testo; err = true resta il segnale degli errori.
   var MSG_OK = /^(Eseguito|Ora comandi tu|Registrat|Registro scaricato|Simulazione «|Simulazione eliminata|Stato «[^»]*» attivato$|Scenario (avviato|salvato|eliminato)|Layout del monitor|Refill:|RCP interrotta|Cambio dell|EtCO₂ di nuovo|Azzeramento in sospeso eseguito|Misura NIBP|Allarmi |Tocco operatore|Modifiche|Sonda )/;
@@ -360,10 +382,13 @@
     el.textContent = t || ''; msgAt = t ? Date.now() : 0; msgErr = !!(t && err);
     el.classList.toggle('err', msgErr || !!(t && MSG_BAD.test(t)));
     el.classList.toggle('ok', !!(t && !msgErr && MSG_OK.test(t)));
+    // 05/12 REGIA v6: l'avviso sparisce da solo dopo 3 s (errori 8 s, «… adeguata …» 6 s) anche se non arrivano stati nuovi
+    clearTimeout(msgT);
+    if (t) msgT = setTimeout(function () { if ($('msg').textContent === t) msg(''); }, el.classList.contains('err') ? 8000 : (/adeguata/.test(t) ? 6000 : 3000));
   }
   function msgAutoClear(fromPoll) {
     var t = $('msg').textContent;
-    if (!t || /adeguata/.test(t)) return;
+    if (!t || /adeguata/.test(t) || msgErr || $('msg').classList.contains('err')) return;      // gli errori li toglie il timer (8 s)
     var age = Date.now() - msgAt;
     if (fromPoll ? age < MSG_MIN_MS : (msgErr && age < MSG_ERR_CMD_MS)) return;
     msg('');
@@ -794,6 +819,7 @@
     }).catch(function () { msg('Voce non registrata: il monitor non risponde'); return false; });
   }
   // ---------- ANDROID (trasmissione 12D 22/11): ECG 12D trasmesso dal monitor, l'istruttore risponde come centrale ----------
+  // Il monitor (layout con trasmissione del 12D) scrive «12 derivazioni trasmesso a <destinatario> (FC …, interpretazione: …)» con tag "ecg12_tx";
   // la risposta è una nota con tag "ecg12_rx" (by = chi risponde). L'avviso resta finché qualcuno (anche un'altra regia) risponde,
   // o finché lo si chiude qui; solo trasmissioni recenti (15 min dalla voce più nuova del registro).
   var TX12_REPLIES = ['Centralizzare il paziente', 'Non centralizzare il paziente'];      // = Tx12Replies del controller
@@ -1689,6 +1715,7 @@
     setDbMode();
   }
 
+  // ---------- stati del paziente (pacchetti one-tap) ----------
   var PRESET_STATES = [
     { n: 'Sano',                  d: 10, r: 'sinus',             p: { heart_rate_bpm: 80,  systolic_mmhg: 120, diastolic_mmhg: 80, spo2_percent: 98, respiratory_rate_rpm: 14, etco2_mmhg: 38 }, now: { crt_s: 2, temperature_c: 36.8 } },   // 30/11: anche la temperatura torna normale
     { n: 'Ipoteso',               d: 30, r: 'sinus',             p: { heart_rate_bpm: 105, systolic_mmhg: 90,  diastolic_mmhg: 55, spo2_percent: 95, respiratory_rate_rpm: 20, etco2_mmhg: 32 }, now: { crt_s: 3 } },
@@ -1807,20 +1834,23 @@
   // =====================================================================
   var scenarios = null, scRun = { active: false }, scSel = null, scJump = null, scStopArm = 0, scBusy = false, scSig = '';
   var railMode = 'states';
-  try { railMode = sessionStorage.getItem('sf_rail') === 'scen' ? 'scen' : 'states'; } catch (e) {}
+  try { railMode = ({ scen: 'scen', log: 'log' })[sessionStorage.getItem('sf_rail')] || 'states'; } catch (e) {}
   var SC_KEYS = [['heart_rate_bpm', 'FC', 'bpm', 0, 300], ['systolic_mmhg', 'PA sist.', 'mmHg', 0, 300], ['diastolic_mmhg', 'PA diast.', 'mmHg', 0, 200],
                  ['spo2_percent', 'SpO₂', '%', 0, 100], ['respiratory_rate_rpm', 'FR', 'atti/min', 0, 60], ['etco2_mmhg', 'EtCO₂', 'mmHg', 0, 150],
                  ['cvp_mmhg', 'PVC', 'mmHg', 0, 40]];   // ANDROID (funzioni mancanti 22/11, IN-13)
   var SC_MAXPH = 24;
 
   function setRail(m) {
-    railMode = m === 'scen' ? 'scen' : 'states';
+    // 05/12 REGIA v6: schede Stati · Scenario · Registro · Storia Sim come il controller iPad («Storia Sim» apre la finestra)
+    if (m === 'storia') { openStoria(); return; }
+    railMode = m === 'scen' || m === 'log' ? m : 'states';
     try { sessionStorage.setItem('sf_rail', railMode); } catch (e) {}
     all('#railSw button').forEach(function (b) {
       var onb = b.dataset.v === railMode; b.className = onb ? 'active' : ''; b.setAttribute('aria-selected', onb ? 'true' : 'false');
     });
     $('railStates').hidden = railMode !== 'states';
     $('railScen').hidden = railMode !== 'scen';
+    $('railLog').hidden = railMode !== 'log';
     if (railMode === 'scen') { if (scenarios === null) loadScenarios(); scSig = ''; renderScen(); }
   }
   function scenById(id) { return (scenarios || []).filter(function (s) { return s.id === id; })[0] || null; }
@@ -2196,8 +2226,8 @@
   }
   function warnTiles(s) {
     var L = s.alarm_limits || {};
-    markTile('v_rhythm', !s.pulse_present);           // (CSS: «· ARRESTO», non «fuori limiti»: W-13)
-    markTile('v_hr', s.heart_rate_bpm < L.hr_low || s.heart_rate_bpm > L.hr_high);
+    // 05/12 REGIA v6: ritmo e FC sono una tessera sola (RITMO · FC): bordo rosso in arresto o con la FC fuori limiti
+    markTile('v_hr', !s.pulse_present || s.heart_rate_bpm < L.hr_low || s.heart_rate_bpm > L.hr_high);
     markTile('v_bp', s.systolic_mmhg < L.sys_low || s.systolic_mmhg > L.sys_high);
     markTile('v_spo2', s.spo2_percent < L.spo2_low);
     markTile('v_co2', s.respiratory_rate_rpm < L.rr_low || s.respiratory_rate_rpm > L.rr_high ||
@@ -2229,7 +2259,10 @@
       if (ph !== 'ended') { endEpisode = null; staleOrDrop(); }      // ANDROID (debriefing offline web 22/11): piano aperto = resta
     }
     if (s.scenario_time_s !== undefined)
-      $('clock').textContent = fmtMMSS(s.scenario_time_s) + (ph === 'ready' ? ' · PRONTO · premi Avvia' : (s.simulation_running ? '' : ' · PAUSA'));
+      $('clock').textContent = fmtMMSS(s.scenario_time_s);
+    // 05/12 REGIA v6: timer come il controller, «00:00» e sotto lo stato (clic = menu di regia)
+    $('clockSub').textContent = ph === 'ready' ? 'PRONTO' : ph === 'ended' ? 'TERMINATO · menu' : (s.simulation_running ? 'IN CORSO' : 'IN PAUSA · menu');
+    $('clockBtn').className = 'fclock ' + (ph === 'ready' ? 'ready' : ph === 'ended' ? 'ended' : (s.simulation_running ? 'run' : 'paused'));
     $('clock').classList.toggle('ready', ph === 'ready');
     $('clockReset').hidden = ph === 'ready';              // in PRONTO il timer è già fermo a 00:00
     var it = $('inState');
@@ -2257,14 +2290,50 @@
     card = id; sessionStorage.setItem('sf_card', id);
     if (!keepSensor) { selSensor = id === 'panel_defib' ? 'pads' : null; devSig = ''; }
     all('.pcard').forEach(function (p) { p.classList.toggle('show', p.id === id); });
+    r6Card(id);                                          // 05/12 REGIA v6: titolo del pannello
     all('#pnav button').forEach(function (b) { b.className = b.dataset.card === id ? 'active' : ''; });
     // ANDROID (affordance 22/11, W-12): la tessera della scheda aperta ha la linea azzurra in basso (le tessere sono schede)
     all('.tile[data-card]').forEach(function (t) { t.classList.toggle('open', t.dataset.card === id); });
     if (state) renderFigure(state);
+    if (id === 'panel_monitor') checkUpdates(false);     // ANDROID (13/12): versione del monitor e aggiornamento disponibile (solo informazione)
   }
 
   // ANDROID (audit 26/11, PUL-F5): tolto l'aggiornamento delle app dalla regia (pacchetti .deb dell'iPad, ricerca su GitHub):
   // su Android le app si aggiornano installando l'APK nuovo
+  // ANDROID (13/12, aggiornamento con un clic): qui SOLO l'informazione, nessuna installazione da remoto. «Monitor: versione X»
+  // (health / stato) e, se l'ultima Release della repository del monitor ne ha uno più nuovo, «Aggiornamento disponibile:
+  // versione Y (aggiornalo dal menu ☰ del monitor)». Dati: GET /api/v1/update/manifest (il monitor fa da ponte verso GitHub e
+  // risponde col latest.json, oppure {"error": …} senza internet: allora non si dice nulla).
+  var UPD = { ver: '', latest: '', at: 0, busy: false };
+  function vcmp(a, b) { a = String(a || 0).split('.'); b = String(b || 0).split('.'); for (var i = 0; i < Math.max(a.length, b.length); i++) { var x = parseInt(a[i] || 0, 10), y = parseInt(b[i] || 0, 10); if (x !== y) return x < y ? -1 : 1; } return 0; }
+  function updVer() { var v = (state && state.version) || UPD.ver; return v && v !== '?' ? String(v) : ''; }
+  function updNewer() { var v = updVer(); return v && UPD.latest && vcmp(UPD.latest, v) > 0 ? UPD.latest : ''; }
+  function updLines() {
+    var v = updVer(), n = updNewer(), out = [];
+    if (v) out.push('Monitor: versione ' + v);
+    if (n) out.push('Aggiornamento disponibile: versione ' + n + ' (aggiornalo dal menu ☰ del monitor)');
+    return out;
+  }
+  function updPaint() {
+    var el = $('updText'); if (!el) return;
+    var v = updVer(), n = updNewer();
+    el.innerHTML = (v ? 'Monitor: versione <b>' + esc(v) + '</b>' : 'Monitor: versione non nota') +
+      (n ? '<br><span class="updnew">Aggiornamento disponibile: versione <b>' + esc(n) + '</b> (aggiornalo dal menu ☰ del monitor)</span>'
+         : (UPD.busy ? ' · controllo degli aggiornamenti…' : (UPD.latest && v ? ' · aggiornato' : '')));
+    // menu ☰ già aperto quando arriva la risposta: si aggiornano le sue righe
+    if (typeof R6 !== 'undefined' && R6 && R6.sheetKind === 'menu' && !$('sheet6').hidden)
+      $('sheetX').innerHTML = esc([r6ConnText()].concat(updLines()).join('\n')).replace(/\n/g, '<br>');
+  }
+  function checkUpdates(force) {
+    if (UPD.busy || (!force && UPD.at && Date.now() - UPD.at < 15 * 60 * 1000)) { updPaint(); return; }
+    UPD.busy = true; UPD.at = Date.now(); updPaint();
+    withTimeout(api('GET', '/api/v1/update/manifest'), 25000).then(function (j) {
+      var m = j && !j.error && j.apps && j.apps.monitor;
+      UPD.busy = false; if (m && m.version) UPD.latest = String(m.version);
+      updPaint();
+    }, function () { UPD.busy = false; updPaint(); });
+  }
+
 
   // ---------- ANDROID (righello a zone 22/11, richiesta utente): righello a zone ----------
   // Stesso componente del tablet controller (CtlRuler.kt). Per ogni parametro: (1) nome e valore, (2) i valori rapidi come una riga di
@@ -2294,7 +2363,18 @@
     cpr_rate:             { vis: 60, minor: 2, major: 10, zones: [[RZ, 100, 'Lenta', 1], [100, 121, 'Corretta', 0], [121, RZ2, 'Veloce', 1]] },
     vf_mv:                { vis: 0.8, minor: 0.05, major: 0.2, dec: 2, zones: [[RZ, 0.1, 'DAE: no scarica', 2], [0.1, 0.2, 'Fine', 1], [0.2, 0.5, 'Media', 0], [0.5, RZ2, 'Grossolana', 0]] }
   };
-  var ZCOL = [['rgba(48,209,88,.15)', '#9ff0b4', '#30d158'], ['rgba(255,176,32,.15)', '#ffd28a', '#ffb020'], ['rgba(255,69,58,.20)', '#ffaaa4', '#ff453a']];
+  var ZCOL_D = [['rgba(48,209,88,.15)', '#9ff0b4', '#30d158'], ['rgba(255,176,32,.15)', '#ffd28a', '#ffb020'], ['rgba(255,69,58,.20)', '#ffaaa4', '#ff453a']];
+  var ZCOL_L = [['rgba(37,119,31,.10)', '#25771F', '#25771F'], ['rgba(246,152,21,.16)', '#9C5103', '#F69815'], ['rgba(174,22,16,.10)', '#AE1610', '#AE1610']];
+  // colori del righello: scuro (come prima) o chiaro (superficie incassata, tacche in inchiostro)
+  function rulerPal() {
+    return isLight() ? { bg: '#E5EAF0', z: ZCOL_L, sep: 'rgba(30,47,66,.16)', out: 'rgba(30,47,66,.10)', maj: 'rgba(22,30,38,.80)', lab: '#161E26', min: 'rgba(22,30,38,.32)',
+                         lim: '#AE1610', fade: '229,234,240', now: '#161E26', nowInk: '#FFFFFF', hintBg: 'rgba(255,255,255,.96)', hintInk: '#47515C' }
+                     : { bg: '#0b1017', z: ZCOL_D, sep: 'rgba(255,255,255,.14)', out: 'rgba(0,0,0,.55)', maj: 'rgba(255,255,255,.85)', lab: '#edf2f7', min: 'rgba(255,255,255,.32)',
+                         lim: '#ff453a', fade: '11,16,23', now: '#fff', nowInk: '#0a120d', hintBg: 'rgba(11,16,23,.94)', hintInk: '#d5dee8' };
+  }
+  var rulerDraws = [];
+  themeHooks.push(function () { if (typeof R6 !== 'undefined') { R6.sensSig = ''; R6.drgSig = ''; } if (state) { try { render(state); } catch (e) {} } try { renderTrendPanel(); } catch (e) {} });
+  themeHooks.push(function () { rulerDraws.forEach(function (f) { f(); }); });
   function zoneOf(spec, v) { for (var i = 0; i < spec.zones.length; i++) { var z = spec.zones[i]; if (v >= z[0] && v < z[1]) return z[3]; } return 0; }
   var rulerHintDone = false;
   try { rulerHintDone = localStorage.getItem('sf_ruler_hint') === '1'; } catch (e) {}
@@ -2304,6 +2384,7 @@
     cv.setAttribute('role', 'slider'); cv.setAttribute('aria-valuemin', min); cv.setAttribute('aria-valuemax', max);
     cv.title = 'Trascina il righello (o rotella, ← →): si ferma sul valore sotto l\'indice';
     var R = { cv: cv, pos: parseFloat(inp.value), now: null, lo: null, hi: null, busy: false, raf: 0, vel: 0 };
+    rulerDraws.push(function () { draw(); });
     var dec = spec.dec != null ? spec.dec : (step < 1 ? 1 : 0);
     function snap(v) { return Math.max(min, Math.min(max, Math.round(v / step) * step)); }
     var majDec = spec.major < 1 ? 1 : 0;
@@ -2321,14 +2402,15 @@
       function X(v) { return cx + (v - pos) * k; }
       c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
       c.save(); c.beginPath(); if (c.roundRect) c.roundRect(0, 0, W, H, 10); else c.rect(0, 0, W, H); c.clip();
-      c.fillStyle = '#0b1017'; c.fillRect(0, 0, W, H);
+      var PL = rulerPal(), ZCOL = PL.z, col = typeof color === 'function' ? color() : color;
+      c.fillStyle = PL.bg; c.fillRect(0, 0, W, H);
       // zone: sfondo tenue dietro le tacche, nome in alto
       c.font = '700 13px system-ui, -apple-system, Roboto, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
       spec.zones.forEach(function (z) {
         var a = Math.max(X(Math.max(z[0], min)), 0), b = Math.min(X(Math.min(z[1], max)), W);
         if (b <= a) return;
         c.fillStyle = ZCOL[z[3]][0]; c.fillRect(a, 0, b - a, H);
-        if (z[0] > min && X(z[0]) > 0 && X(z[0]) < W) { c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(X(z[0]) - 0.5, 0, 1, H); }
+        if (z[0] > min && X(z[0]) > 0 && X(z[0]) < W) { c.fillStyle = PL.sep; c.fillRect(X(z[0]) - 0.5, 0, 1, H); }
         var tw = c.measureText(z[2]).width;
         if (rulerHintDone && b - a > tw + 16) {      // il nome (con «‹ trascina ›» in alto i nomi aspettano) non passa sotto l'indice: si sposta di lato o non si scrive
           var tx = Math.max(a + tw / 2 + 8, Math.min(b - tw / 2 - 8, (a + b) / 2));
@@ -2336,7 +2418,7 @@
           if (tx != null) { c.fillStyle = ZCOL[z[3]][1]; c.fillText(z[2], tx, 17); }
         }
       });
-      var xa = X(min), xb = X(max); c.fillStyle = 'rgba(0,0,0,.55)';
+      var xa = X(min), xb = X(max); c.fillStyle = PL.out;
       if (xa > 0) c.fillRect(0, 0, xa, H); if (xb < W) c.fillRect(xb, 0, W - xb, H);
       // tacche dal bordo inferiore: maggiori con il numero, minori sottili
       var rm = Math.max(1, Math.round(spec.major / spec.minor)), half = spec.vis / 2 + spec.major;
@@ -2345,33 +2427,33 @@
       for (var i = k0; i <= k1; i++) {
         var v = i * spec.minor; if (v < min - 1e-9 || v > max + 1e-9) continue;
         var x = Math.round(X(v)) + 0.5, maj = ((i % rm) + rm) % rm === 0;
-        if (maj) { c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(x - 1, H - 15, 2, 15); c.fillStyle = '#edf2f7'; c.fillText(majLabel(Math.round(v / spec.major) * spec.major), x, H - 20); }
-        else { c.fillStyle = 'rgba(255,255,255,.32)'; c.fillRect(x - 0.5, H - 7, 1, 7); }
+        if (maj) { c.fillStyle = PL.maj; c.fillRect(x - 1, H - 15, 2, 15); c.fillStyle = PL.lab; c.fillText(majLabel(Math.round(v / spec.major) * spec.major), x, H - 20); }
+        else { c.fillStyle = PL.min; c.fillRect(x - 0.5, H - 7, 1, 7); }
       }
       // limiti di allarme: piccoli triangoli rossi sul bordo inferiore
       [R.lo, R.hi].forEach(function (lv) {
         if (lv == null) return; var x = X(lv); if (x < -6 || x > W + 6) return;
-        c.fillStyle = '#ff453a'; c.beginPath(); c.moveTo(x - 5, H); c.lineTo(x + 5, H); c.lineTo(x, H - 8); c.closePath(); c.fill();
+        c.fillStyle = PL.lim; c.beginPath(); c.moveTo(x - 5, H); c.lineTo(x + 5, H); c.lineTo(x, H - 8); c.closePath(); c.fill();
       });
       // bordi sfumati: il righello continua oltre (si capisce che scorre)
-      var g = c.createLinearGradient(0, 0, 40, 0); g.addColorStop(0, 'rgba(11,16,23,1)'); g.addColorStop(1, 'rgba(11,16,23,0)'); c.fillStyle = g; c.fillRect(0, 0, 40, H);
-      g = c.createLinearGradient(W - 40, 0, W, 0); g.addColorStop(0, 'rgba(11,16,23,0)'); g.addColorStop(1, 'rgba(11,16,23,1)'); c.fillStyle = g; c.fillRect(W - 40, 0, 40, H);
+      var g = c.createLinearGradient(0, 0, 40, 0); g.addColorStop(0, 'rgba(' + PL.fade + ',1)'); g.addColorStop(1, 'rgba(' + PL.fade + ',0)'); c.fillStyle = g; c.fillRect(0, 0, 40, H);
+      g = c.createLinearGradient(W - 40, 0, W, 0); g.addColorStop(0, 'rgba(' + PL.fade + ',0)'); g.addColorStop(1, 'rgba(' + PL.fade + ',1)'); c.fillStyle = g; c.fillRect(W - 40, 0, 40, H);
       // adesso (transizione)
       if (R.now != null) {
         var xn = Math.max(4, Math.min(W - 4, X(R.now)));
         if (Math.abs(xn - cx) > 3) {
-          c.fillStyle = '#fff'; c.fillRect(xn - 1, 22, 2, H - 22);
+          c.fillStyle = PL.now; c.fillRect(xn - 1, 22, 2, H - 22);
           c.font = '800 11px system-ui, sans-serif'; var pw = 46, px = Math.max(pw / 2 + 2, Math.min(W - pw / 2 - 2, xn));
           c.beginPath(); if (c.roundRect) c.roundRect(px - pw / 2, 4, pw, 17, 5); else c.rect(px - pw / 2, 4, pw, 17); c.fill();
-          c.fillStyle = '#0a120d'; c.fillText('adesso', px, 16.5);
+          c.fillStyle = PL.nowInk; c.fillText('adesso', px, 16.5);
         }
       }
       // indice fisso: triangolo + linea nel colore del parametro
-      c.fillStyle = color; c.fillRect(cx - 1.5, 10, 3, H - 20 - 14 - 10); c.fillRect(cx - 1.5, H - 17, 3, 17);     // interrotta sulla riga dei numeri
+      c.fillStyle = col; c.fillRect(cx - 1.5, 10, 3, H - 20 - 14 - 10); c.fillRect(cx - 1.5, H - 17, 3, 17);     // interrotta sulla riga dei numeri
       c.beginPath(); c.moveTo(cx - 9, 0); c.lineTo(cx + 9, 0); c.lineTo(cx, 12); c.closePath(); c.fill();
       if (!rulerHintDone && !R.compact) {
         c.font = '700 12px system-ui, sans-serif'; var ht = '‹ trascina ›', hw = c.measureText(ht).width + 14;
-        c.fillStyle = 'rgba(11,16,23,.94)'; c.fillRect(cx - 14 - hw, 2, hw, 18); c.fillStyle = '#d5dee8'; c.fillText(ht, cx - 14 - hw / 2, 15.5);
+        c.fillStyle = PL.hintBg; c.fillRect(cx - 14 - hw, 2, hw, 18); c.fillStyle = PL.hintInk; c.fillText(ht, cx - 14 - hw / 2, 15.5);
       }
       c.restore();
       cv.setAttribute('aria-valuenow', snap(pos));
@@ -2484,7 +2566,7 @@
       '<div class="srow"><button type="button" data-d="-1" title="Un passo in meno (tieni premuto per ripetere)">−</button><span class="rwrap"><input type="range" min="' + d.min + '" max="' + d.max + '" step="' + d.step + '" tabindex="-1" aria-hidden="true"></span><button type="button" data-d="1" title="Un passo in più (tieni premuto per ripetere)">+</button></div>';
     var inp = el.querySelector('input');
     var cvar = { hr: '--hr', spo2: '--cyan', art: '--art', co2: '--co2', temp: '--temp' }[d.c] || '--acc';
-    var R = makeRuler(inp, k, getComputedStyle(document.documentElement).getPropertyValue(cvar).trim() || '#41c3ea');
+    var R = makeRuler(inp, k, function () { return getComputedStyle(document.documentElement).getPropertyValue(cvar).trim() || '#41c3ea'; });
     el.querySelector('.rwrap').appendChild(R.cv);
     var pbox = el.querySelector('.presets');
     if (pbox && k === 'systolic_mmhg') presetButtons(pbox, k, BPQ.map(function (q) { return [q[1], q[0], q[2], q[1] + '/' + q[2]]; }), function (sv, dv) {
@@ -2522,14 +2604,14 @@
   function change(k, v) {
     if (k === 'systolic_mmhg' || k === 'diastolic_mmhg') {
       var bp = bpPair(k, v);
-      if (mode === 0) return command('set_bp', { systolic: bp[0], diastolic: bp[1] });
+      if (mode === 0) return command('transition', { params: { systolic_mmhg: bp[0], diastolic_mmhg: bp[1] }, duration_s: SUBITO_S });   // 05/12 REGIA v6: «Subito» = 20 s
       pending.systolic_mmhg = bp[0]; pending.diastolic_mmhg = bp[1]; renderPending(); return Promise.resolve();
     }
-    if (mode === 0) { var p = {}; p[k] = v; return command('transition', { params: p, duration_s: 0 }); }
+    if (mode === 0) { var p = {}; p[k] = v; return command('transition', { params: p, duration_s: SUBITO_S }); }      // 05/12 REGIA v6: come il controller
     pending[k] = v; renderPending(); return Promise.resolve();
   }
   function setBp(sys, dia) {
-    if (mode === 0) return command('set_bp', { systolic: sys, diastolic: dia });
+    if (mode === 0) return command('transition', { params: { systolic_mmhg: sys, diastolic_mmhg: dia }, duration_s: SUBITO_S });
     pending.systolic_mmhg = sys; pending.diastolic_mmhg = dia; renderPending(); if (state) render(state);
   }
   var trSeen = {};
@@ -2593,7 +2675,7 @@
       var om = onsetMode;
       lastRhy = { name: 'set_rhythm', value: r, extra: { onset: om } };
       return command('set_rhythm', r, { onset: om }).then(function (ok) {
-        if (ok) msg('Eseguito dal monitor: ritmo ' + (RHYTHMS[r] || r) + (om === 'immediate' ? ' (di colpo)' : ''));
+        if (ok) msg(om === 'immediate' ? 'Eseguito dal monitor: ritmo ' + (RHYTHMS[r] || r) + ' (di colpo)' : 'Ricevuto dal monitor: ' + (RHYTHMS[r] || r) + ' in arrivo, insorgenza realistica');
         return ok;
       });
     }
@@ -2630,13 +2712,12 @@
     // e il bordo giallo tratteggiato della plancia finché è scelta una durata
     var prep = mode > 0, np = Object.keys(pending).length + (pendingRhythm ? 1 : 0) + (pendingMorph !== null ? 1 : 0);   // ANDROID (regia morfologie ECG 22/11)
     document.body.classList.toggle('preparing', prep);
-    $('prepBand').hidden = !prep;
-    if (prep) {
-      $('prepText').textContent = 'PREPARAZIONE (' + mode + ' s) · ' + (np ? (np === 1 ? '1 modifica in attesa: ' : np + ' modifiche in attesa: ') + describe(currentStep())
-        : 'ogni modifica aspetta «▶ Avvia»') + ' · i ritmi di arresto partono subito';
-      $('prepGo').hidden = $('prepDrop').hidden = !np;
-      $('prepGo').textContent = '▶ Avvia (' + mode + ' s)';
-    }
+    // 05/12 REGIA v6: striscia tratteggiata «IN ATTESA (N): … — partono insieme con «Applica» in 30 s» in fondo al pannello centrale
+    // (solo con modifiche in attesa); Scarta (N) e Applica (N) sono nel piè (r6Foot)
+    np = r6Np();
+    $('prepBand').hidden = !(prep && np);
+    if (prep && np) $('prepText').textContent = 'IN ATTESA (' + np + '): ' + describe(currentStep()) + ' — partono insieme con «Applica» in ' + r6DurT(mode);
+    r6Foot();
     var running = state && state.transitions ? Object.keys(state.transitions) : [];
     $('stopbar').hidden = running.length === 0;
     if (running.length) $('runSummary').textContent = 'In corso: ' + running.map(function (k) {
@@ -2669,7 +2750,7 @@
     return !!(tr || (state && state.rhythm_onset) || (monChangedAt[k] && now - monChangedAt[k] < 30000));
   }
   var ROSHORT = { sinus: 'sinusale', sinus_tachycardia: 'tachicardia', sinus_bradycardia: 'bradicardia', afib: 'FA', vt_pulse: 'TV' };
-  var VFCLS = { coarse: 'grossolana', medium: 'media', fine: 'fine' };
+  var VFCLS = { coarse: 'grossolana', medium: 'media', fine: 'fine' }, vfInView = false;
   var VFPICK = { coarse: 'grossolana', fine: 'fine', auto: 'automatica' };
   function mvTxt(v) { return Number(v).toFixed(2).replace('.', ','); }
   function vfClassOf(v) { return v >= 0.5 ? 'coarse' : v >= 0.2 ? 'medium' : 'fine'; }
@@ -2690,8 +2771,22 @@
     if (!o || o.to !== 'vf') { if (s.rhythm !== 'vf') vfPick = null; }
     // ampiezza della FV: con la FV attuale (valori del monitor) o in arrivo (scelta che vale all'arrivo)
     var vfNow = s.rhythm === 'vf' && s.vf_amplitude_mv !== null && s.vf_amplitude_mv !== undefined, vfComing = !!(o && o.to === 'vf');
+    // 05/12 (utente): con un layout solo DAE niente ampiezza della FV (nessun tracciato): resta l'automatica del monitor
+    if (R6 && R6.dae) { vfNow = false; vfComing = false; }
     $('vfBox').hidden = !(vfNow || vfComing);
-    if (!(vfNow || vfComing)) return;
+    if (!(vfNow || vfComing)) { vfInView = false; return; }
+    // 05/12: alla comparsa (FV in arrivo o appena arrivata) la riga dell'ampiezza scorre in vista (prima restava sotto la piega)
+    if (!vfInView) {
+      var vb = $('vfBox'), sc = vb.closest('.pbody');
+      if (sc && vb.offsetHeight > 0) {
+        vfInView = true;
+        var see = function () {
+          var over = vb.getBoundingClientRect().bottom + 24 - sc.getBoundingClientRect().bottom;      // 24: oltre la sfumatura in fondo
+          if (over > 0) sc.scrollTop += over;
+        };
+        [250, 900, 2000, 3500].forEach(function (t) { setTimeout(see, t); });      // di nuovo: fascia di insorgenza e righello cambiano l'altezza
+      }
+    }
     var sel = null, mv = null, txt;
     if (vfNow) {
       mv = s.vf_amplitude_mv;
@@ -2938,7 +3033,7 @@
     chips.dataset.sig = sig;
     chips.innerHTML = ORDER.map(function (k) {
       var o = on(k);
-      return '<span class="chip' + (o ? ' on' : '') + (selSensor === k ? ' sel' : '') + '" data-k="' + k + '" style="color:' + SENS[k].color + '"' +
+      return '<span class="chip' + (o ? ' on' : '') + (selSensor === k ? ' sel' : '') + '" data-k="' + k + '" style="color:' + sensCol(k) + '"' +
         ' title="' + (o ? SENS[k].full + ' · ' + esc(siteLabel(siteOf(k))) : 'Applica ' + SENS[k].full + ' (' + esc(siteLabel(SENS[k].def)) + ')') + '">' +
         '<i></i><b>' + SENS[k].name + '</b><em>' + (o ? esc(siteLabel(siteOf(k))) : 'applica') + '</em>' +
         (o ? (chipAsk === k ? '<span class="ask">Staccare? <button class="yes">Sì</button><button class="no">No</button></span>'
@@ -3031,9 +3126,11 @@
     // tessere: in grande i valori VERI del paziente, sotto ciò che il discente vede sul monitor
     $('v_rhythm').textContent = RHYTHMS[s.rhythm] || s.rhythm;
     var vp = $('v_pulse');
-    vp.textContent = (s.pulse_present ? 'polso presente' : 'SENZA POLSO') + (s.cpr_active ? ' · RCP' : '') +
-      (s.rhythm_onset ? ' · → ' + (RCODE[s.rhythm_onset.to] || ROSHORT[s.rhythm_onset.to] || s.rhythm_onset.to) + ' ' + Math.ceil(s.rhythm_onset.remaining_s || 0) + ' s' : '');   // ANDROID (insorgenza 22/11)
+    // 05/12 REGIA v6: riga corta (tessera RITMO · FC): durante il preludio «→ FA 3 s» al posto di «con polso»
+    vp.textContent = (s.pulse_present ? (s.rhythm_onset ? '' : 'con polso') : 'SENZA POLSO') + (s.cpr_active ? ' · RCP' : '') +
+      (s.rhythm_onset ? (s.pulse_present && !s.cpr_active ? '' : ' · ') + '→ ' + (RCODE[s.rhythm_onset.to] || ROSHORT[s.rhythm_onset.to] || s.rhythm_onset.to) + ' ' + Math.ceil(s.rhythm_onset.remaining_s || 0) + ' s' : '');   // ANDROID (insorgenza 22/11)
     vp.classList.toggle('none', !!s.pulse_present && !s.cpr_active);
+    vp.classList.toggle('nopulse', !s.pulse_present);                 // 05/12 REGIA v6: «con polso · monitor 82» come il controller
     var codes = { vt: 'TV', vt_pulse: 'TV', vf: 'FV', asystole: 'Asy' };
     // ANDROID (affordance 22/11, X-02): senza polso il numero grande non è la FC («82» verde = polso normale): diventa la sigla del
     // ritmo in rosso; la FC impostata resta scritta come «al ROSC: 82»
@@ -3065,7 +3162,7 @@
     renderMancanti(s);                // ANDROID (funzioni mancanti 22/11)
     $('v_co2').textContent = s.respiratory_rate_rpm + ' · ' + s.etco2_mmhg;
     setMon('m_co2', s.etco2_displayed === null ? '' : 'EtCO₂ ' + s.etco2_displayed);
-    $('v_temp').textContent = Number(s.temperature_c).toFixed(1) + '° · ' + (s.crt_s !== undefined ? s.crt_s + ' s' : '--');
+    $('v_temp').textContent = Number(s.temperature_c).toFixed(1).replace('.', ',') + '° · ' + (s.crt_s !== undefined ? Number(s.crt_s).toFixed(1).replace('.', ',') + ' s' : '--');   // 05/12 REGIA v6: «36,8° · 2,0 s»
     setMon('m_temp', s.temperature_displayed === null || s.temperature_displayed === undefined ? '' : s.temperature_displayed.toFixed(1) + ' °C');
     // NIBP nella scheda pressione
     $('n_last').textContent = nibpTxt;
@@ -3073,12 +3170,13 @@
                    error: s.nibp_error === 'cuff' ? 'bracciale non collegato / perdita' : s.nibp_error === 'motion' ? 'misura fallita: movimenti' : 'nessun polso rilevato' };
     $('n_state').textContent = nibpSt[s.nibp_status] || '';
     // ANDROID (pannello RCP 22/11): in corso il pulsante NON ferma più la RCP (riapre «Come vedi l'RCP?»)
-    var cp = $('cpr'); cp.className = 'act danger' + (s.cpr_active ? ' on' : ''); cp.textContent = s.cpr_active ? '● RCP in corso' : '▶ RCP';
+    var cp = $('cpr'); cp.className = 'act danger r6' + (s.cpr_active ? ' on' : ''); cp.textContent = s.cpr_active ? 'RCP IN CORSO' : 'Avvia la RCP';   // 05/12 REGIA v6
     cp.title = s.cpr_active ? 'Apre «Come vedi l\'RCP?» (frequenza, profondità, cambio operatore). La RCP si ferma solo con «Interrompi RCP» nel pannello.'
                             : 'Avvia la RCP e apre «Come vedi l\'RCP?» (di base tutto corretto)';
     rcpRender(s);
     var vb = $('vent'); vb.disabled = !s.ventilation_manual;
-    vb.textContent = s.ventilation_manual ? 'Ventila' + (s.breaths_last_min ? ' · ' + s.breaths_last_min + '/min' : '') : 'Ventila (respira da solo)';
+    vb.textContent = s.ventilation_manual ? 'Ventila' + (s.breaths_last_min ? ' · ' + s.breaths_last_min + '/min' : '') : 'Ventila';
+    vb.title = s.ventilation_manual ? 'Toccalo a ogni insufflazione dei partecipanti (30:2 = due tocchi)' : 'Il paziente respira da solo: Ventila si attiva con la RCP in corso o in apnea';
     if (document.activeElement !== $('nibpInterval')) $('nibpInterval').value = String(s.nibp_interval_min);
     $('nibpNext').textContent = s.nibp_interval_min > 0 && s.nibp_next_in_s !== null
       ? 'Prossima misura tra ' + Math.floor(s.nibp_next_in_s / 60) + ':' + ('0' + (s.nibp_next_in_s % 60)).slice(-2) : 'Solo misure manuali.';
@@ -3121,6 +3219,8 @@
         }
     all('#layoutSeg button').forEach(function (b) { b.className = b.dataset.v === (s.layout || 'generic_icu') ? 'active' : ''; });
     if (!editing.volume) { $('volume').value = s.volume_percent; $('o_volume').textContent = s.volume_percent; }
+    var tvp = s.tablet_volume_percent; $('tvolCtl').hidden = !(typeof tvp === 'number' && tvp >= 0);
+    if (!editing.tvol && typeof tvp === 'number' && tvp >= 0) { $('tvol').value = tvp; $('o_tvol').textContent = tvp; }
     var b = $('beep'); b.className = 'toggle ' + (s.qrs_beep_enabled ? 'on' : 'off'); b.textContent = s.qrs_beep_enabled ? 'Bip attivo' : 'Bip disattivato';
     all('.autoPhysio').forEach(function (ap) {
       ap.className = 'toggle wide autoPhysio ' + (s.auto_physiology ? 'on' : 'off');
@@ -3134,12 +3234,13 @@
     $('touch').className = 'act touch' + (s.operator_touch ? ' on' : '');
     $('motionLeft').textContent = s.patient_motion && s.patient_motion !== 'off' && s.patient_motion_remaining_s > 0 ? s.patient_motion_remaining_s + ' s' : '';
     // ANDROID (affordance 22/11, W-09): da silenziato il tasto dice lo STATO (ambra pieno, «SILENZIATI 18 s · riattiva»)
-    $('mute').textContent = s.alarms_muted ? '🔕 SILENZIATI ' + (s.alarms_muted_remaining_s || 0) + ' s · riattiva' : 'Silenzia 20 s';
+    $('mute').textContent = s.alarms_muted ? 'Silenziati ' + (s.alarms_muted_remaining_s || 0) + ' s' : 'Silenzia';     // 05/12 REGIA v6 (stato = ambra pieno)
+    $('mute').title = s.alarms_muted ? 'Allarmi silenziati: clic per riattivarli' : 'Silenzia gli allarmi del monitor per 20 s';
     $('mute').classList.toggle('muted', !!s.alarms_muted);
     document.body.classList.toggle('muted', !!s.alarms_muted);
     // ANDROID (avvio scenario 22/11): PRONTO = «▶ Avvia» (verde pieno), in corso «II Pausa», in pausa «▶ Riprendi» (arancione pieno)
     var ph = scenPhase(s), pb = $('pause');
-    pb.textContent = ph === 'ready' ? '▶ Avvia' : (s.simulation_running ? 'II Pausa' : '▶ Riprendi');
+    pb.textContent = ph === 'ready' ? 'Avvia' : (s.simulation_running ? 'Pausa' : 'Riprendi');          // 05/12 REGIA v6: icona dal CSS
     pb.classList.toggle('start', ph === 'ready'); pb.classList.toggle('resume', ph !== 'ready' && !s.simulation_running);
     pb.title = ph === 'ready' ? 'Avvia lo scenario: parte il timer, parte il registro della sessione e la simulazione è in corso. Finché non lo avvii il monitor funziona per familiarizzare, ma niente viene registrato.' : '';
     $('endScen').disabled = ph === 'ready';               // in PRONTO non c'è niente da terminare
@@ -3149,6 +3250,7 @@
     if (hoverSite && !$('tip').hidden) $('tip').innerHTML = hotInfo(hoverSite);
     warnTiles(s); renderClock(s);
     renderCtls(s); renderRhythms(); renderOnset(s); renderEcgm(s); renderPending(); renderDefib(s); renderChips(s); renderFigure(s);   // ANDROID (regia morfologie ECG 22/11): + renderEcgm
+    r6Render(s);                                         // 05/12 REGIA v6
   }
 
   // =====================================================================
@@ -3185,7 +3287,7 @@
     $('vfVal').textContent = mvTxt(v) + ' mV · ' + VFCLS[vfClassOf(v)] + ' · lascia il cursore per applicare'; $('vfWarn').hidden = v >= 0.1;
   });
   // ANDROID (righello a zone 22/11): ampiezza della FV in mV sul righello a zone (sotto 0,1 mV il DAE non consiglia la scarica)
-  (function () { var r = $('vfRange'), R = makeRuler(r, 'vf_mv', '#33ff59'); r.classList.add('rhid'); r.parentNode.insertBefore(R.cv, r.nextSibling); })();
+  (function () { var r = $('vfRange'), R = makeRuler(r, 'vf_mv', function () { return TH('#33ff59', '#177A40'); }); r.classList.add('rhid'); r.parentNode.insertBefore(R.cv, r.nextSibling); })();
   $('vfRange').addEventListener('change', function () {
     var v = Math.round(parseFloat($('vfRange').value) * 100) / 100;
     tapAt.vf = 0;                                     // il cursore non è un doppio clic
@@ -3295,6 +3397,15 @@
   });
   $('prepNow').onclick = function () { $('customT').value = ''; setMode(0); };
   $('trCancel').onclick = function () { command('cancel_transitions'); };
+  // 05/12: volume del tablet monitor (volume di sistema del tablet, come i tasti del volume del controller); −/+ = 6 punti
+  function tvolSend(n) {
+    n = Math.max(0, Math.min(100, Math.round(n))); editing.tvol = true; $('tvol').value = n; $('o_tvol').textContent = n;
+    command('set_tablet_volume', n).then(function (ok) { setTimeout(function () { editing.tvol = false; }, 1500); if (ok) msg('Volume del tablet monitor: ' + n + ' %'); });
+  }
+  $('tvol').addEventListener('input', function () { editing.tvol = true; $('o_tvol').textContent = $('tvol').value; });
+  $('tvol').addEventListener('change', function () { tvolSend(parseInt($('tvol').value, 10)); });
+  $('tvolMinus').onclick = function () { tvolSend(parseInt($('tvol').value, 10) - 6); };
+  $('tvolPlus').onclick = function () { tvolSend(parseInt($('tvol').value, 10) + 6); };
   $('volume').addEventListener('input', function () { editing.volume = true; $('o_volume').textContent = $('volume').value; });
   $('volume').addEventListener('change', function () { command('set_volume', parseInt($('volume').value, 10)).then(function () { editing.volume = false; }); });
   LIMITS.forEach(function (k) { $('l_' + k).addEventListener('input', function () { limitsDirty = true; }); });
@@ -3386,7 +3497,7 @@
   function rcpObserver() { return document.body.classList.contains('observer'); }
   function rcpRateCat(r) { return r < 100 ? 'lenta' : r > 120 ? 'veloce' : 'corretta'; }
   function rcpOpen() {
-    if (!RCP.open) { RCP.tap = []; $('rcpTapT').textContent = 'Tocca a ogni compressione che vedi (anche barra spaziatrice).'; }
+    if (!RCP.open) RCP.tap = [];
     RCP.open = true; $('rcp').hidden = false; rcpRender(state);
   }
   function rcpClose() { RCP.open = false; $('rcp').hidden = true; RCP.tap = []; }
@@ -3416,6 +3527,7 @@
     });
   }
   function rcpRender(s) {
+    if (s && typeof metSync === 'function') metSync(s);      // 05/12 metronomo del docente (anche a pannello chiuso: spegne il clic)
     if (!RCP.open || !s) return;
     var obs = rcpObserver(), on = !!s.cpr_active;
     $('rcpObs').hidden = !obs;
@@ -3453,22 +3565,6 @@
     if (rcpObserver()) return;
     if (!tapOnce('rcpq_' + key, 500)) return;
     var o = {}; o[key] = v; command('set_cpr_quality', o);
-  }
-  // «Batti il tempo»: un tocco per compressione vista; dopo 5 tocchi (4 intervalli) media degli ultimi 4-6 intervalli.
-  // Un intervallo > 2 s ricomincia il conteggio. Se si smette di toccare resta l'ultima frequenza impostata.
-  function rcpTapHit() {
-    if (!RCP.open || rcpObserver()) return;
-    var now = (window.performance && performance.now) ? performance.now() : Date.now();
-    var t = RCP.tap;
-    if (t.length && now - t[t.length - 1] > 2000) t.length = 0;
-    t.push(now); if (t.length > 7) t.shift();
-    var b = $('rcpTap'); b.classList.add('hit'); setTimeout(function () { b.classList.remove('hit'); }, 90);
-    if (t.length < 5) { $('rcpTapT').textContent = 'Tocchi: ' + t.length + ' — continua (' + (5 - t.length) + ' ancora)…'; return; }
-    var n = Math.min(6, t.length - 1), sum = t[t.length - 1] - t[t.length - 1 - n];
-    var cpm = Math.round(60000 / (sum / n));
-    $('rcpTapT').textContent = 'Dal tempo battuto: ' + cpm + '/min · ' + rcpRateCat(cpm) + ' (media degli ultimi ' + n + ' intervalli)';
-    RCP.slideUntil = 0;
-    rcpSendRate(cpm);
   }
   $('cpr').onclick = function () {
     // ANDROID (fix analisi 22/11, BUG-02): un tocco ogni 900 ms (il doppio clic non fa due cose)
@@ -3508,7 +3604,7 @@
     });
     var sl = $('rcpRate');
     // ANDROID (righello a zone 22/11): righello a zone (Lenta · Corretta 100–120 · Veloce) al posto del cursore con la pista verde
-    var rcpR = makeRuler(sl, 'cpr_rate', '#30d158'); sl.classList.add('rhid'); sl.parentNode.insertBefore(rcpR.cv, sl.nextSibling);
+    var rcpR = makeRuler(sl, 'cpr_rate', function () { return TH('#30d158', '#25771F'); }); sl.classList.add('rhid'); sl.parentNode.insertBefore(rcpR.cv, sl.nextSibling);
     sl.addEventListener('input', function () {
       if (rcpObserver()) return;
       var v = parseInt(sl.value, 10);
@@ -3517,8 +3613,6 @@
       clearTimeout(RCP.slideT);
       RCP.slideT = setTimeout(function () { rcpSendRate(v); }, 350);         // debounce: si manda quando ci si ferma
     });
-    $('rcpTap').addEventListener('pointerdown', function (e) { e.preventDefault(); rcpTapHit(); });
-    $('rcpTap').addEventListener('click', function (e) { e.preventDefault(); });
     // tastiera col pannello aperto: Esc chiude il pannello (prima degli altri pannelli: ascolto in cattura), barra spaziatrice
     // = un tocco del tempo (non mentre si scrive in un campo; i tasti ripetuti tenendo premuto non contano)
     document.addEventListener('keydown', function (e) {
@@ -3530,7 +3624,7 @@
       }
       if ((e.key === ' ' || e.code === 'Space') && !typing) {
         e.preventDefault(); e.stopPropagation();
-        if (!e.repeat) rcpTapHit();
+        if (!e.repeat && !$('met').hidden) { $('met').open = true; metTap(e.timeStamp || performance.now()); }   // 05/12: un solo «Batti il tempo», quello del metronomo
       }
     }, true);
     document.addEventListener('keyup', function (e) {
@@ -3538,6 +3632,189 @@
     }, true);
   }
   initRcp();
+  // ---------- 05/12 metronomo del docente (pannello RCP, solo con la RCP in corso) ----------
+  // Una griglia sull'orologio assoluto (performance.now): battito k = t0 + k·periodo, niente intervalli sommati; un cambio di
+  // ritmo parte dal battito successivo. LED con requestAnimationFrame (solo a schermo e con la RCP in corso); clic con WebAudio
+  // programmati in anticipo su audioContext.currentTime (getOutputTimestamp: l'istante in cui si sentono). «Batti il tempo»
+  // misura i partecipanti (timeStamp degli eventi); «Riporta al monitor» manda rate_cpm; se il layout non ha un feedback RCP
+  // proprio (stato cpr_feedback) si chiede una volta se mostrare l'indicatore generico (rate_display).
+  var MET = { rate: 110, per: 60000 / 110, t0: 0, pT0: 0, pPer: 0, raf: 0, lit: null, audio: false, ctx: null, buf: null, timer: 0, upTo: 0,
+              tap: [], meas: 0, last: 0, cont: false, since: 0, lastPushT: -1e9, seriesPushed: false, sent: null, sentAt: 0,
+              choiceKey: null, choiceShow: null, m: null };
+  (function () { var r = parseInt(localStorage.getItem('sf_met_rate'), 10); if (r >= 80 && r <= 140) { MET.rate = r; MET.per = 60000 / r; } MET.t0 = performance.now(); })();
+  function metGood(r) { return r >= 100 && r <= 120; }
+  function metVerdict(r) { return r < 100 ? 'troppo lenta' : r > 120 ? 'troppo veloce' : 'corretta'; }
+  function metBefore(t) { var g = MET.t0, p = MET.per; if (t < MET.t0 && MET.pPer) { g = MET.pT0; p = MET.pPer; } return g + Math.floor((t - g) / p) * p; }
+  function metAfter(t) { var b = metBefore(t), p = (t < MET.t0 && MET.pPer) ? MET.pPer : MET.per, n = b + p; return (t < MET.t0 && n > MET.t0) ? MET.t0 : n; }
+  function metNear(t) { var b = metBefore(t), n = metAfter(t); return (n - t < t - b) ? n : b; }
+  function metActive() { return !!(state && state.cpr_active); }
+  function metSetRate(r) {
+    r = Math.max(80, Math.min(140, Math.round(r))); if (r === MET.rate) return;
+    var now = performance.now();
+    if (now >= MET.t0) { MET.pT0 = MET.t0; MET.pPer = MET.per; MET.t0 = metAfter(now + 60); }
+    MET.rate = r; MET.per = 60000 / r; localStorage.setItem('sf_met_rate', String(r));
+    MET.upTo = Math.min(MET.upTo, MET.t0 - 1);        // i clic oltre il cambio si riprogrammano col ritmo nuovo
+    metPaint();
+  }
+  // ---- audio: clic pre-calcolato, programmato 150 ms avanti; orologio audio ↔ performance.now riletto a ogni giro
+  function metCtx() {
+    if (!MET.ctx) {
+      var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+      try { MET.ctx = new C({ latencyHint: 'interactive' }); } catch (e) { try { MET.ctx = new C(); } catch (e2) { return null; } }
+      var sr = MET.ctx.sampleRate, n = Math.round(sr * 0.03), b = MET.ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
+      for (var i = 0; i < n; i++) { var t = i / sr, v = 0.75 * Math.sin(2 * Math.PI * 2000 * t) * Math.exp(-t / 0.005) + 0.35 * Math.sin(2 * Math.PI * 1000 * t) * Math.exp(-t / 0.009); d[i] = (i < 22 ? i / 22 : 1) * v * 0.9; }
+      MET.buf = b;
+    }
+    if (MET.ctx.state === 'suspended' && MET.ctx.resume) MET.ctx.resume();
+    return MET.ctx;
+  }
+  function metAudioTime(perfMs) {        // istante audio (contesto) in cui si SENTE ciò che va a perfMs
+    var c = MET.ctx, ts = c.getOutputTimestamp ? c.getOutputTimestamp() : null;
+    if (ts && ts.performanceTime) return ts.contextTime + (perfMs - ts.performanceTime) / 1000;
+    return c.currentTime + (perfMs - performance.now()) / 1000 - (c.outputLatency || c.baseLatency || 0);
+  }
+  function metSchedule() {
+    if (!MET.audio || !MET.ctx) return;
+    var now = performance.now(), b = Math.max(MET.upTo, now + 20);
+    for (var t = metAfter(b - 0.5); t < now + 150; t = metAfter(t + 0.5)) {
+      var at = metAudioTime(t); if (at <= MET.ctx.currentTime) continue;
+      var s = MET.ctx.createBufferSource(); s.buffer = MET.buf; s.connect(MET.ctx.destination); s.start(at);
+      MET.upTo = t; if (MET.m) MET.m.aud.push([t, at]);
+    }
+  }
+  function metAudio(on) {
+    if (on && (!metActive() || !metCtx())) return;
+    MET.audio = on; clearInterval(MET.timer); MET.timer = 0;
+    if (on) { MET.upTo = 0; metSchedule(); MET.timer = setInterval(metSchedule, 25); }
+    metPaint();
+  }
+  // ---- LED: acceso sul fotogramma più vicino al battito (il fotogramma va a schermo circa un vsync dopo il timestamp)
+  function metFrame(ts) {
+    MET.raf = 0;
+    if (!metRunLed()) { metLed(false); return; }
+    var dur = 1000 / 60, show = ts + dur, beat = metNear(show), d = show - beat, on = d > -dur / 2 && d < 90 + dur / 2;
+    metLed(on);
+    if (MET.m) { if (beat !== MET.m.lastBeat && d > -dur / 2 && d < dur / 2 + 0.5) { MET.m.lastBeat = beat; MET.m.led.push([beat, show]); } if (performance.now() > MET.m.until) metReport(); }
+    MET.raf = requestAnimationFrame(metFrame);
+  }
+  function metLed(on) { if (MET.lit === on) return; MET.lit = on; $('metLed').classList.toggle('on', on); $('metLedBig').classList.toggle('on', on); }
+  function metRunLed() { return RCP.open && metActive() && !document.hidden && !$('met').hidden; }
+  function metSync(s) {
+    var on = !!(s && s.cpr_active);
+    $('met').hidden = !on;
+    if (!on && MET.audio) { metAudio(false); $('metMsg').textContent = 'RCP ferma: clic spento.'; }
+    if (metRunLed() && !MET.raf) MET.raf = requestAnimationFrame(metFrame);
+    if (RCP.open && on) { metPaint(); metPaintTap(); }
+  }
+  function metPaint() {
+    var r = MET.rate, ok = metGood(r);
+    $('metSum').textContent = r + '/min' + (MET.audio ? ' · clic' : ''); $('metSum').style.color = ok ? 'var(--green)' : 'var(--amber)';
+    ['metLed', 'metLedBig'].forEach(function (id) { $(id).classList.toggle('amb', !ok); });
+    $('metRateN').textContent = r; $('metRateU').textContent = '/min · ' + (ok ? 'nella fascia' : metVerdict(r));
+    $('metRateN').parentNode.className = 'metnum ' + (ok ? 'ok' : 'bad');
+    if (document.activeElement !== $('metRate')) $('metRate').value = String(r);
+    var a = $('metAudio'); a.textContent = MET.audio ? 'Audio acceso: clic dal computer' : 'Audio spento · clic dal computer'; a.classList.toggle('on', MET.audio);
+  }
+  // ---- misura dei partecipanti
+  function metTap(t) {
+    var T = MET.tap;
+    if (T.length && t - T[T.length - 1] > 2000) metEndSeries();
+    T.push(t); if (T.length > 9) T.shift();
+    MET.meas = 0;
+    if (T.length >= 5) { var n = Math.min(8, T.length - 1), m = (T[T.length - 1] - T[T.length - 1 - n]) / n; if (m > 0) { MET.meas = Math.max(30, Math.min(220, Math.round(60000 / m))); MET.last = MET.meas; } }
+    MET.since++;
+    if (MET.cont && MET.meas && MET.since >= 4 && t - MET.lastPushT >= 2000) metPush(MET.meas, false);
+    var b = $('metPad'); b.classList.add('hit'); setTimeout(function () { b.classList.remove('hit'); }, 90);
+    metPaintTap();
+    var cnt = T.length;
+    setTimeout(function () { if (MET.tap.length === cnt && performance.now() - MET.tap[MET.tap.length - 1] > 2000) { metEndSeries(); metPaintTap(); } }, 2050);
+  }
+  function metEndSeries() { if (!MET.tap.length) return; if (MET.seriesPushed && MET.last) metLog(MET.last, 'aggiornata di continuo sul monitor'); MET.tap = []; MET.meas = 0; MET.seriesPushed = false; MET.since = 0; }
+  function metPaintTap() {
+    var live = MET.meas > 0, v = live ? MET.meas : MET.last, any = MET.tap.length > 0;
+    $('metMN').textContent = v ? v : '—';
+    $('metMN').parentNode.className = 'metnum ' + (!v ? 'none' : metGood(v) ? 'ok' : 'bad');
+    var mv = $('metMV'); mv.textContent = v ? (metGood(v) ? 'corretta (100–120)' : metVerdict(v)) : 'nessuna misura'; mv.className = 'metverd ' + (!v ? 'none' : metGood(v) ? 'ok' : 'bad');
+    $('metMD').textContent = any && !live ? 'ancora ' + (5 - MET.tap.length) + ' tocchi per la prima misura…' : live ? 'media degli ultimi ' + Math.min(8, MET.tap.length - 1) + ' intervalli · dopo 2 s senza tocchi riparte'
+                            : v ? 'ultima misura · tocca di nuovo per misurare' : 'tocca a ogni compressione: dal 5° tocco la media';
+    var sb = $('metSend'); sb.disabled = !v; sb.textContent = v ? 'Riporta al monitor: ' + v + '/min' : 'Riporta al monitor';
+    $('metCont').checked = MET.cont;
+    var s = state || {}, mr = (performance.now() - MET.sentAt < 2500 && MET.sent) ? MET.sent : (s.cpr_rate_cpm || 110), mb = $('metMon');
+    mb.textContent = mr + '/min · ' + metVerdict(mr); mb.className = metGood(mr) ? 'ok' : 'bad';
+    $('metMonH').textContent = metFb() ? 'ART ed EtCO₂ la seguono · i partecipanti la vedono sul feedback ' + metFb()
+                             : s.cpr_rate_display ? 'ART ed EtCO₂ la seguono · indicatore RCP visibile ai partecipanti' : 'pressione arteriosa ed EtCO₂ seguono questa frequenza';
+  }
+  // ---- al monitor: feedback del layout, oppure scelta (una volta per layout e scenario) se mostrare l'indicatore generico
+  function metFb() { return state && typeof state.cpr_feedback === 'string' ? state.cpr_feedback : null; }
+  function metFbKnown() { return !!state && state.cpr_feedback !== undefined; }
+  function metKey() { return (state ? state.layout : '') + '|' + logSess; }
+  function metChoice() { return MET.choiceKey === metKey() ? MET.choiceShow : null; }
+  function metWithChoice(go) {
+    if (!metFbKnown() || metFb() || metChoice() !== null) { go(); return; }
+    var k = metKey();
+    dialog('Questo dispositivo non ha il feedback RCP', 'Mostrare comunque la frequenza ai partecipanti? La scelta vale fino al cambio di layout o di scenario.',
+      [{ t: 'No, solo al monitor', fn: function () { MET.choiceKey = k; MET.choiceShow = false; go(); } },
+       { t: 'Sì, mostra', cls: 'primary', fn: function () { MET.choiceKey = k; MET.choiceShow = true; go(); } }]);
+  }
+  function metNote() {
+    var fb = metFb(); if (fb) return 'Feedback del ' + fb + ' attivo per i partecipanti.';
+    if (!metFbKnown()) return '';
+    return metChoice() ? 'Indicatore RCP sul monitor per i partecipanti.' : 'Solo al modello (ART ed EtCO₂): i partecipanti non la vedono.';
+  }
+  function metPush(v, log) {
+    var cpm = Math.max(40, Math.min(200, v)), now = performance.now(), s = state || {};
+    var show = metFbKnown() && !metFb() && !!metChoice(), showNow = !!s.cpr_rate_display;
+    if (!log && show === showNow && (s.cpr_rate_cpm === cpm || (cpm === MET.sent && now - MET.sentAt < 3000))) { MET.since = 0; return; }
+    var val = { rate_cpm: cpm }; if (metFbKnown() && !metFb() && show !== showNow) val.rate_display = show;
+    command('set_cpr_quality', val);
+    MET.sent = cpm; MET.sentAt = now; MET.since = 0; MET.lastPushT = MET.tap.length ? MET.tap[MET.tap.length - 1] : now;
+    if (MET.tap.length) MET.seriesPushed = true;
+    if (log) { metLog(v, 'riportata al monitor'); if (MET.tap.length) MET.seriesPushed = false; }
+    $('metMsg').textContent = 'Inviata al monitor: ' + cpm + '/min (' + metVerdict(cpm) + '). ' + metNote();
+    metPaintTap();
+  }
+  function metLog(v, how) { logAdd('RCP: frequenza dei partecipanti misurata ' + v + '/min (' + metVerdict(v) + '), ' + how, 'note', 'cpr_rate_measured'); }
+  // ---- misura della precisione (verifica: window.sfMetMeasure(60) → risultato in window.sfMetResult)
+  function metStat(a) { var m = 0, v = 0; a.forEach(function (x) { m += x; }); m /= Math.max(1, a.length); a.forEach(function (x) { v += (x - m) * (x - m); }); return [m, Math.sqrt(v / Math.max(1, a.length - 1))]; }
+  function metReport() {
+    var M = MET.m; MET.m = null; var r = {};
+    var L = M.led, n = L.length;
+    if (n >= 20) {
+      var b0 = L[0][0], sx = 0, sy = 0, sxx = 0, sxy = 0, err = [];
+      L.forEach(function (p) { var k = Math.round((p[0] - b0) / MET.per), y = p[1] - b0; sx += k; sy += y; sxx += k * k; sxy += k * y; err.push(p[1] - p[0]); });
+      var sl = (n * sxy - sx * sy) / (n * sxx - sx * sx), st = metStat(err);
+      r.led = { flash: n, rate: +(60000 / sl).toFixed(3), mean_ms: +st[0].toFixed(2), sd_ms: +st[1].toFixed(2), drift_ms: +(metStat(err.slice(-10))[0] - metStat(err.slice(0, 10))[0]).toFixed(2) };
+    }
+    var A = M.aud;
+    if (A.length >= 20) {
+      // i clic sono programmati sull'orologio audio: periodo fra un clic e l'altro (jitter) e deriva rispetto alla griglia
+      var d = [], g = [];
+      for (var i = 1; i < A.length; i++) if (Math.abs((A[i][0] - A[i - 1][0]) - MET.per) < 1) d.push((A[i][1] - A[i - 1][1]) * 1000 - MET.per);
+      A.forEach(function (p) { g.push((p[1] - A[0][1]) * 1000 - (p[0] - A[0][0])); });
+      var sd = metStat(d);
+      r.audio = { clicks: A.length, rate: +(60000 / (MET.per + sd[0])).toFixed(3), jitter_sd_ms: +sd[1].toFixed(3), drift_ms: +(g[g.length - 1]).toFixed(3) };
+    }
+    window.sfMetResult = r; try { console.log('METRO-MISURA ' + JSON.stringify(r)); } catch (e) {}
+  }
+  window.sfMetMeasure = function (sec) { MET.m = { led: [], aud: [], lastBeat: -1, until: performance.now() + sec * 1000 }; window.sfMetResult = null; };
+  function initMet() {
+    $('metRate').addEventListener('input', function () { metSetRate(parseInt($('metRate').value, 10)); });
+    $('metMinus').onclick = function () { metSetRate(MET.rate - 5); };
+    $('metPlus').onclick = function () { metSetRate(MET.rate + 5); };
+    $('metAudio').onclick = function () { metAudio(!MET.audio); };
+    $('metPad').addEventListener('pointerdown', function (e) { e.preventDefault(); metTap(e.timeStamp || performance.now()); });
+    $('metPad').addEventListener('click', function (e) { e.preventDefault(); });
+    $('metSend').onclick = function () { var v = MET.meas || MET.last; if (!v || rcpObserver()) return; metWithChoice(function () { metPush(v, true); }); };
+    $('metCont').onchange = function () {
+      if (rcpObserver()) { $('metCont').checked = false; return; }
+      if (!$('metCont').checked) { MET.cont = false; $('metMsg').textContent = 'Aggiornamento continuo spento: usa «Riporta al monitor».'; return; }
+      $('metCont').checked = false;
+      metWithChoice(function () { MET.cont = true; MET.since = 0; $('metCont').checked = true; $('metMsg').textContent = 'Mentre batti il tempo la frequenza va al monitor ogni 4 battiti (al più ogni 2 s). ' + metNote(); });
+    };
+    document.addEventListener('visibilitychange', function () { metSync(state); });
+    metPaint();
+  }
+  initMet();
   $('vent').onclick = function () { command('ventilate'); };      // una insufflazione dei partecipanti = un'onda di CO2
   $('nibpInterval').onchange = function () { command('set_nibp_interval', parseInt($('nibpInterval').value, 10)); };
   $('logout').onclick = function () {
@@ -3558,7 +3835,10 @@
     api('GET', '/api/v1/state').then(function (j) {
       if (j.ok) { sessionStorage.setItem('sf_token', token); $('pin').value = ''; showConsole(); render(j.state); }
       else handle(j);
-    }).catch(function () { $('loginErr').textContent = 'monitor non raggiungibile'; });
+    }).catch(function () {
+      $('loginErr').textContent = 'Monitor non raggiungibile: controlla che sia acceso e sulla stessa rete Wi-Fi, poi riprova';
+      var c = $('conn'); c.className = 'conn off'; c.textContent = '✕ monitor non raggiungibile';      // 05/12: la pastiglia non resta verde
+    });
   });
 
   // stati, interventi e registro
@@ -3930,8 +4210,8 @@
   function xSwSet(id, v) { var i = $(id).querySelector('input'); if (document.activeElement !== i) i.checked = !!v; }
 
   // ---------- trend (IN-14): grafico SVG e tabella, condivisi da pannello, debriefing e PDF ----------
-  var XTS = [['hr', 'FC', '#33ff5a'], ['spo2', 'SpO₂', '#33e6ff'], ['art_s', 'ART S', '#ff3b30'], ['art_d', 'ART D', '#ff3b30'], ['nibp_s', 'NIBP S', '#f0547a'],
-             ['rr', 'FR', '#e0c040'], ['etco2', 'EtCO₂', '#f2d84a'], ['cvp', 'PVC', '#7fa8ff']];
+  var XTS = [['hr', 'FC', '#33ff5a', '#177A40'], ['spo2', 'SpO₂', '#33e6ff', '#0E7395'], ['art_s', 'ART S', '#ff3b30', '#B1393E'], ['art_d', 'ART D', '#ff3b30', '#B1393E'], ['nibp_s', 'NIBP S', '#f0547a', '#A73D69'],
+             ['rr', 'FR', '#e0c040', '#7B5A12'], ['etco2', 'EtCO₂', '#f2d84a', '#886518'], ['cvp', 'PVC', '#7fa8ff', '#0160C1']];
   function trendPick(rows, step) {          // la prima riga di ogni finestra di step secondi
     if (!step || step <= 5) return rows.slice();
     var out = [], next = -1;
@@ -3943,7 +4223,8 @@
     var W = 720, H = 220, L = 34, B = 20, T = 8, t0 = rows[0].t, t1 = Math.max(rows[rows.length - 1].t, t0 + 60), ymax = 200;
     function x(t) { return L + (W - L - 6) * (t - t0) / (t1 - t0); }
     function y(v) { return T + (H - T - B) * (1 - Math.min(ymax, Math.max(0, v)) / ymax); }
-    var ax = pdf ? '#9aa5b1' : '#4a5a6a', tx = pdf ? '#5b6673' : '#8ea0b2';
+    var lt = !pdf && isLight(), ax = pdf ? '#9aa5b1' : (lt ? '#CBD2DA' : '#4a5a6a'), tx = pdf ? '#5b6673' : (lt ? '#47515C' : '#8ea0b2');
+    var col = function (s) { return lt ? s[3] : s[2]; };
     var g = '<svg class="trsvg" viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Trend dei parametri">';
     [0, 50, 100, 150, 200].forEach(function (v) { g += '<line x1="' + L + '" x2="' + (W - 6) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + ax + '" stroke-width=".5"/><text x="' + (L - 4) + '" y="' + (y(v) + 3) + '" fill="' + tx + '" font-size="10" text-anchor="end">' + v + '</text>'; });
     var span = t1 - t0, tick = span > 3600 ? 900 : span > 1200 ? 300 : span > 300 ? 60 : 30;
@@ -3951,7 +4232,7 @@
     XTS.forEach(function (s) {
       var d = '', pen = false;
       if (s[0] === 'nibp_s') {                // NIBP: un punto per misura
-        rows.forEach(function (r) { if (r.nibp_new && r.nibp_s !== null && r.nibp_s !== undefined) g += '<circle cx="' + x(r.t) + '" cy="' + y(r.nibp_s) + '" r="3" fill="' + s[2] + '"/>'; });
+        rows.forEach(function (r) { if (r.nibp_new && r.nibp_s !== null && r.nibp_s !== undefined) g += '<circle cx="' + x(r.t) + '" cy="' + y(r.nibp_s) + '" r="3" fill="' + col(s) + '"/>'; });
         return;
       }
       rows.forEach(function (r) {
@@ -3959,10 +4240,10 @@
         if (v === null || v === undefined) { pen = false; return; }
         d += (pen ? 'L' : 'M') + x(r.t).toFixed(1) + ' ' + y(v).toFixed(1) + ' '; pen = true;
       });
-      if (d) g += '<path d="' + d + '" fill="none" stroke="' + s[2] + '" stroke-width="1.6"' + (s[0] === 'art_d' || s[0] === 'etco2' ? ' stroke-dasharray="4 3"' : '') + '/>';
+      if (d) g += '<path d="' + d + '" fill="none" stroke="' + col(s) + '" stroke-width="1.6"' + (s[0] === 'art_d' || s[0] === 'etco2' ? ' stroke-dasharray="4 3"' : '') + '/>';
     });
     g += '</svg><div class="trleg">' + XTS.filter(function (s) { return rows.some(function (r) { return r[s[0]] !== null && r[s[0]] !== undefined; }); })
-      .map(function (s) { return '<span><i style="background:' + s[2] + '"></i>' + esc(s[1]) + '</span>'; }).join('') + '</div>';
+      .map(function (s) { return '<span><i style="background:' + col(s) + '"></i>' + esc(s[1]) + '</span>'; }).join('') + '</div>';
     return g;
   }
   function trendTable(rows, step) {
@@ -4195,10 +4476,603 @@
   }
   initMancanti();                     // ANDROID (funzioni mancanti 22/11)
 
+  // =====================================================================
+  // REGIA v6 (05/12, richiesta dell'utente: «deve esserci tutto»): la regia web allineata al controller iPad ridisegnato
+  // (PROGETTO_LAYOUT_CONTROLLER.md, REVISIONE_USABILITA_2.md). Barra di stato sottile, tessere = schede del pannello centrale,
+  // colonna destra (accensione, sonde, azioni rapide, rianimazione; regia DAE con «Voce del DAE»), piè con Subito | Prepara,
+  // Durata, Scarta (N), Applica (N) e menu ☰ del monitor; miniature delle morfologie ECG (CtlEcgThumb), pannello DAE, Farmaci a
+  // griglia, avvisi che spariscono da soli. Le funzioni in più della regia web restano tutte (menu ☰ · «Altre funzioni»).
+  // =====================================================================
+  var SUBITO_S = 20;          // «Subito» = ogni modifica arriva al valore in 20 s (kSubitoSec del controller)
+  var R6 = { rtt: 0, tab: null, name: '', dev: null, voice: [], voiceNow: null, voiceAt: 0, dae: null, powerArm: 0, dropArm: 0, discarded: null,
+             dur: 30, thumbs: false, drgSig: '', sensSig: '', faultArm: 0, daeBuilt: false, sheetFns: [] };
+  try { var d0 = parseInt(sessionStorage.getItem('sf_dur'), 10); if ([10, 30, 60, 120].indexOf(d0) >= 0) R6.dur = d0; } catch (e) {}
+  var R6TITLE = { card_rhythm: 'Ritmo e frequenza', card_bp: 'Pressione arteriosa', card_spo2: 'Saturazione (SpO₂)', card_resp: 'Respiro e capnografia',
+    card_exam: 'Esame clinico', card_physio: 'Fisiologia automatica', panel_defib: 'Terapia elettrica', panel_dae: 'DAE',
+    panel_monitor: 'Monitor: layout e aggiornamenti', panel_oxi: 'Saturimetro palmare', panel_alarms: 'Allarmi, audio, movimenti',
+    panel_lines: 'Linee invasive e PVC', panel_vent: 'Ventilazione', panel_distr: 'Distrattori', panel_labs: 'Esami di laboratorio', panel_trend: 'Trend dei parametri' };
+  function r6Card(id) {
+    var t = $('pTitle'); if (t) t.textContent = R6TITLE[id] || ''; document.body.dataset.card = id;
+    // come il controller: Insorgenza (Realistica | Di colpo) e (i) nella testata del pannello Ritmo
+    var row = document.querySelector('.onsetrow:not(#condBox)'), tools = $('pTools'), cr = $('card_rhythm');
+    if (!row || !tools || !cr) return;
+    if (id === 'card_rhythm') { if (row.parentNode !== tools) tools.appendChild(row); }
+    else if (row.parentNode === tools) { cr.insertBefore(row, $('onsetBand')); tools.classList.remove('hint6'); }
+    if (!$('onsetInfo')) {
+      var ib = document.createElement('button'); ib.type = 'button'; ib.id = 'onsetInfo'; ib.className = 'oinfo'; ib.textContent = 'i';
+      ib.title = 'Che cosa cambia fra Realistica e Di colpo';
+      ib.addEventListener('click', function () { tools.classList.toggle('hint6'); });
+      row.appendChild(ib);
+    }
+  }
+  function r6Open(id) {                       // apre un pannello come il clic della sua scheda (il Trend si ridisegna)
+    var b = document.querySelector('#pnav button[data-card="' + id + '"]');
+    if (b) b.click(); else showCard(id);
+  }
+  function r6DurT(t) { return t >= 60 ? (t / 60) + ' min' : t + ' s'; }
+  function r6Np() { return Object.keys(pending).filter(function (k) { return k !== 'diastolic_mmhg' || pending.systolic_mmhg === undefined; }).length +
+                           (pendingRhythm ? 1 : 0) + (pendingMorph !== null ? 1 : 0); }
+
+  // ---------- barra di stato ----------
+  function r6Bars(n) { all('#sbBars i').forEach(function (b, i) { b.className = i < n ? 'on' : ''; }); }
+  function r6Pile(id, lvl, chg) {
+    var p = $(id); if (!p) return;
+    p.firstChild.style.width = Math.max(8, lvl === null ? 100 : lvl) + '%';
+    p.className = 'pile' + (lvl === null ? ' none' : (lvl < 20 && !chg ? ' red' : (lvl < 40 && !chg ? ' orange' : ''))) + (chg ? ' chg' : '');
+  }
+  function r6Bar() {
+    var s = state, obs = isObserver();
+    var nm = (R6.name || 'Monitor').replace(/^similFranz\s+/i, ''), cls, suf = '';
+    if (obs) { cls = 'obs'; suf = ' · solo osservazione'; }
+    else if (monOnline) cls = 'ok';
+    else if (downSince && Date.now() - downSince < 60000) { cls = 're'; suf = ' · ricollegamento…'; }
+    else { cls = 'ko'; suf = ' · non collegato'; }
+    var nt = nm + suf;
+    if ($('sbNameT').textContent !== nt) $('sbNameT').textContent = nt;
+    $('sbName').className = 'sbname ' + cls;
+    // batteria del monitor (campo «tablet» delle letture)
+    var tb = R6.tab, mb = tb && typeof tb.battery === 'number' ? tb.battery : null;
+    $('sbMon').textContent = mb === null ? '—' : mb + '%'; r6Pile('sbMonPile', mb, !!(tb && tb.charging));
+    // audio del monitor: volume del tablet (o dell'app); «Muto» a zero
+    var tv = s && typeof s.tablet_volume_percent === 'number' && s.tablet_volume_percent >= 0 ? s.tablet_volume_percent : (tb && typeof tb.volume === 'number' ? tb.volume : null);
+    var av = s && typeof s.volume_percent === 'number' ? s.volume_percent : null;
+    var muto = tv !== null && (tv === 0 || av === 0);
+    $('sbAudV').textContent = tv === null ? (av === null ? '—' : av + '%') : (muto ? 'Muto' : tv + '%');
+    $('sbAud').className = 'sbit sbaud' + (muto ? ' red' : (tv !== null && tv < 30 ? ' orange' : ''));
+    $('sbSpk').className = 'spk' + (muto ? ' mute' : '');
+    // intensità del collegamento: tempo di risposta delle letture (come il controller con Multipeer)
+    var n = !monOnline ? 0 : (R6.rtt <= 0 ? 3 : R6.rtt < 300 ? 4 : R6.rtt < 700 ? 3 : R6.rtt < 1500 ? 2 : 1);
+    r6Bars(n);
+    $('sbBars').className = 'bars' + (n >= 3 ? '' : n === 2 ? ' orange' : ' red');
+    $('sbSig').textContent = ['—', 'Debole', 'Limite', 'Buono', 'Ottimo'][n];
+    // batteria di questo dispositivo, solo se il browser la dà (un computer fisso: niente)
+    var dv = R6.dev;
+    $('sbDevW').hidden = !dv;
+    if (dv) { var dl = Math.round(dv.level * 100); $('sbDev').textContent = dl + '%'; r6Pile('sbDevPile', dl, dv.charging); }
+    var d = new Date(), hm = p2(d.getHours()) + ':' + p2(d.getMinutes());
+    if ($('sbClock').textContent !== hm) $('sbClock').textContent = hm;
+  }
+
+  // ---------- menu (foglio) ----------
+  function r6Sheet(title, text, items, adv) {
+    $('sheetT').textContent = title; $('sheetX').innerHTML = esc(text || '').replace(/\n/g, '<br>'); $('sheetX').hidden = !text;   // ANDROID (13/12): righe a capo
+    var h = items.map(function (it, i) { return '<button type="button" data-i="' + i + '"' + (it[2] ? ' class="' + it[2] + '"' : '') + '>' + esc(it[0]) + '</button>'; }).join('');
+    if (adv && adv.length) h += '<div class="sheetcap">Altre funzioni della regia web</div><div class="sheetgrid">' +
+      adv.map(function (it, i) { return '<button type="button" data-a="' + i + '">' + esc(it[0]) + '</button>'; }).join('') + '</div>';
+    $('sheetB').innerHTML = h;
+    R6.sheetFns = [items, adv || []]; R6.sheetKind = null;
+    $('sheet6').hidden = false;
+    var f = $('sheetB').querySelector('button'); if (f) f.focus();
+  }
+  function r6SheetClose() { $('sheet6').hidden = true; }
+  function r6ConnText() {
+    if (isObserver()) return 'Solo osservazione: comanda un altro controller. «Prendi il comando» nella fascia in alto.';
+    if (monOnline) return 'Collegato via Wi-Fi (rete locale) · ' + location.host + '. Per azzerare lo scenario tocca il timer (menu di regia).';
+    return downSince && Date.now() - downSince < 60000 ? 'Ricollegamento in corso…' : 'Non collegato: il monitor non risponde.';
+  }
+  function r6Menu() {
+    var lay = state ? layoutName(state.layout) : '', salaOn = !$('sala').hidden;
+    checkUpdates(false);                                  // ANDROID (13/12): «Monitor: versione X» nel menu
+    r6Sheet(R6.name || 'Monitor', [r6ConnText()].concat(updLines()).join('\n'), [
+      ['Layout: ' + (lay || '—') + ' · cambia', function () { r6Open('panel_monitor'); }],
+      ['Allarmi, audio, movimenti', function () { r6Open('panel_alarms'); }],
+      ['Trend dei parametri', function () { r6Open('panel_trend'); }],
+      [salaOn ? 'Chiudi la Sala' : 'Sala: video e audio dal monitor', function () { $('salaBtn').click(); }],
+      ['Aspetto: ' + (isLight() ? 'chiaro' : 'scuro') + ' · cambia', function () { setTimeout(r6ThemeMenu, 120); }],
+      ['Aggiornamenti: versione del monitor', function () { r6Open('panel_monitor'); checkUpdates(true); setTimeout(function () { var u = $('updCard'); if (u) u.scrollIntoView({ block: 'nearest' }); }, 60); }],
+      ['Scollega (esci dalla regia web)', function () { $('logout').click(); }]
+    ], [['Sonde sul corpo (figura)', figOpen], ['Saturimetro palmare', 'panel_oxi'], ['Linee invasive e PVC', 'panel_lines'], ['Ventilazione', 'panel_vent'],
+        ['Distrattori', 'panel_distr'], ['Esami di laboratorio', 'panel_labs'], ['Fisiologia automatica', 'card_physio'], ['Scorciatoie da tastiera', 'panel_monitor']]);
+    R6.sheetKind = 'menu';
+  }
+  // 05/12: aspetto della regia web, come «Aspetto del controller» (menu ☰): vale solo per questo browser, il monitor non cambia
+  function r6ThemeMenu() {
+    var cur = isLight() ? 'light' : 'dark', sys = !themeSaved();
+    r6Sheet('Aspetto della regia', 'Solo in questo browser: il monitor dei partecipanti non cambia. La scelta resta per le prossime aperture' +
+      (sys ? ' (finché non scegli, segue l\'aspetto del computer).' : '.'), [
+      [(cur === 'dark' ? '● ' : '') + 'Scuro · di serie: fondo scuro, per la sala di regia in penombra', function () { applyTheme('dark', true); }, cur === 'dark' ? 'cur' : ''],
+      [(cur === 'light' ? '● ' : '') + 'Chiaro · fondo chiaro, per gli ambienti molto illuminati', function () { applyTheme('light', true); }, cur === 'light' ? 'cur' : '']
+    ]);
+  }
+  function r6ClockMenu() {
+    var ph = state ? scenPhase(state) : 'ready';
+    r6Sheet('Regia · ' + $('clock').textContent, ph === 'ready' ? 'Scenario pronto: «Avvia» fa partire timer e registro.' : 'Tempo di scenario (le pause non contano).', [
+      ['Azzera solo l\'orologio (parametri e sonde restano)', function () { $('clockReset').click(); }, ph === 'ready' ? 'off' : ''],
+      ['Azzera lo scenario… (parametri, sonde, contatori e orologio)', function () { $('reset').click(); }, 'danger']
+    ]);
+  }
+  function r6DurMenu() {
+    r6Sheet('Durata delle modifiche preparate', 'Con «Applica» le modifiche in attesa partono insieme e arrivano al valore in questo tempo.',
+      [10, 30, 60, 120].map(function (t) { return [(t === mode ? '● ' : '') + r6DurT(t), function () { R6.dur = t; try { sessionStorage.setItem('sf_dur', t); } catch (e) {} setMode(t); }]; }));
+  }
+
+  // ---------- piè: Subito | Prepara, Durata, testo, Scarta (N), Applica (N) ----------
+  function r6Mode(prep) {
+    if (prep) { if (mode === 0) { R6.discarded = null; setMode(R6.dur); } return; }
+    if (mode === 0) return;
+    if (isPending()) {
+      dialog('Esci da «Prepara»?', 'Ci sono modifiche in attesa di «Applica».', [{ t: 'Resta in Prepara', cls: 'ghost' },
+        { t: 'Applica ora (in ' + r6DurT(mode) + ')', cls: 'primary', fn: function () { applyNow(); R6.discarded = null; setMode(0); } },
+        { t: 'Scarta le modifiche', cls: 'danger', fn: function () { clearPending(); R6.discarded = null; setMode(0); } }]);
+      return;
+    }
+    R6.discarded = null; setMode(0);
+  }
+  function r6Drop() {
+    var np = r6Np();
+    if (!np) {                                 // «Ripristina»: tornano le modifiche appena scartate
+      var d = R6.discarded; if (!d) return;
+      pending = d.p; pendingRhythm = d.r; pendingMorph = d.m; R6.discarded = null;
+      renderPending(); renderRhythms(); if (state) render(state);
+      msg('Modifiche preparate ripristinate'); return;
+    }
+    if (Date.now() < R6.dropArm) {
+      R6.dropArm = 0;
+      R6.discarded = { p: JSON.parse(JSON.stringify(pending)), r: pendingRhythm, m: pendingMorph };
+      clearPending(); msg('Modifiche scartate: «Ripristina» le riporta');
+    } else { R6.dropArm = Date.now() + 3000; setTimeout(r6Foot, 3100); }
+    r6Foot();
+  }
+  function r6Foot() {
+    var prep = mode > 0, np = r6Np(), armed = Date.now() < R6.dropArm;
+    if (np) R6.discarded = R6.discarded && np ? null : R6.discarded;
+    all('#fMode button').forEach(function (b) { b.classList.toggle('active', (b.dataset.m === 'prep') === prep); });
+    $('fDur').hidden = !prep; $('fDurV').textContent = r6DurT(prep ? mode : R6.dur) + ' ›';
+    var cap, line, sc = scRun && scRun.active;
+    if (prep && np) { cap = 'IN ATTESA'; line = ''; }
+    else if (sc) { cap = 'SCENARIO · FASE ' + ((scRun.phase || 0) + 1) + ' DI ' + (scRun.phases || '?'); line = (scRun.phase_name || '') + (scRun.next_name ? ' › poi: ' + scRun.next_name : ''); }
+    else if (prep) { cap = 'PREPARA'; line = 'cambia, poi Applica'; }
+    else { cap = 'APPLICA LE MODIFICHE · SUBITO'; line = 'arrivano al valore in ' + SUBITO_S + ' s'; }
+    $('fCap').textContent = cap; $('fLine').textContent = line; $('fLine').hidden = !line;
+    var dr = $('prepDrop');
+    dr.hidden = !(prep && (np || R6.discarded));
+    dr.innerHTML = np ? (armed ? 'Conferma<br>scarta' : 'Scarta (' + np + ')') : 'Ripristina';
+    dr.classList.toggle('armed', armed && np > 0);
+    $('prepGo').hidden = !(prep && np); $('prepGo').textContent = 'Applica (' + np + ')';
+    document.body.classList.toggle('pend6', prep && np > 0);
+    document.body.classList.toggle('prep6', prep);
+  }
+
+  // ---------- colonna destra: accensione, sonde, azioni, rianimazione, voce del DAE ----------
+  var R6SENS = [['ecg', 'Elettrodi', 'ecg'], ['pads', 'Placche', 'pads'], ['spo2', 'SpO₂', 'spo2'], ['nibp', 'Bracciale', 'nibp'],
+                ['art', 'Arteria', 'art'], ['etco2', 'Capno', 'etco2'], ['temp', 'Temp', 'temp'], ['oxi', 'Saturim.', 'spo2']];
+  function r6Power() {
+    if (!state || state.monitor_on) return;
+    if (Date.now() < R6.powerArm) {
+      R6.powerArm = 0;
+      command('set_device_power', true).then(function (ok) { if (ok) msg('Eseguito dal monitor: dispositivo dei partecipanti acceso dall\'istruttore'); });
+    } else { R6.powerArm = Date.now() + 3000; setTimeout(function () { if (state) r6Render(state); }, 3100); }
+    r6Render(state);
+  }
+  function r6Flip(site) { return (site || '').replace(/_([rl])(\d?)$/, function (m, a, d) { return '_' + (a === 'l' ? 'r' : 'l') + d; }); }
+  function r6SensTap(e) {
+    var side = e.target.closest('.side'), t = e.target.closest('.stile'); if (!t || !state) return;
+    var k = t.dataset.k, o = on(k);
+    if (side) {                                      // lato della sonda: sinistra ↔ destra (stesso punto)
+      var ns = r6Flip(siteOf(k)); if (ns === siteOf(k)) return;
+      apply(k, ns).then(function (ok) { if (ok) msg('Sonda ' + SENS[k].full + ': ' + siteLabel(ns)); });
+      state.sensor_sites = state.sensor_sites || {}; state.sensor_sites[k] = ns; R6.sensSig = ''; r6Sens(state); return;
+    }
+    var pr = o ? detach(k) : apply(k, siteOf(k));
+    state.sensors[k] = !o; R6.sensSig = ''; r6Sens(state);
+    pr.then(function (ok) { if (ok) msg('Sonda ' + SENS[k].full + (o ? ' staccata' : ' attaccata (' + siteLabel(siteOf(k)) + ')')); });
+  }
+  function r6Sens(s) {
+    var dae = !!R6.dae, oxi = !!(s.oximeter && s.oximeter.online);
+    var list = R6SENS.filter(function (x) { return dae ? x[0] === 'pads' : (x[0] !== 'oxi' || oxi); });
+    var sig = JSON.stringify([s.sensors, s.sensor_sites, dae, oxi, isLight()]);
+    if (sig === R6.sensSig) return; R6.sensSig = sig;
+    var h = list.map(function (x) {
+      var k = x[0], o = on(k), sd = o && /^(spo2|nibp|art)$/.test(k) ? sideOf(siteOf(k)) : null;
+      return '<button type="button" class="stile' + (o ? ' on' : '') + '" data-k="' + k + '" style="--c:' + sensCol(k) + '" title="' + esc(SENS[k].full) +
+        (o ? ' · ' + esc(siteLabel(siteOf(k))) + ' — clic per staccarla' : ' — clic per attaccarla (' + esc(siteLabel(siteOf(k))) + ')') + '">' +
+        '<i class="sico ic_' + x[2] + '"></i><b>' + x[1] + '</b><small><i class="sdot"></i>' + (o ? 'attaccata' : 'staccata') + '</small>' +
+        (sd ? '<span class="side" title="Lato: clic per spostarla dall\'altra parte">' + (sd === 'l' ? 'sx' : 'dx') + '</span>' : '') + '</button>';
+    }).join('');
+    var hint = dae ? 'DAE: contano solo le placche. Tocca per collegarle o staccarle.' : 'Tocca una sonda per attaccarla o staccarla';
+    if (list.length % 2) h += '<p class="shint">' + hint + '</p>';
+    $('sGrid').innerHTML = h;
+    $('sGrid').title = list.length % 2 ? '' : hint;
+  }
+  function r6Voice(s) {
+    var m = (s.defib && s.defib.message) || '';
+    if (m !== R6.voiceNow) {
+      if (R6.voiceNow) { R6.voice.unshift([R6.voiceAt, R6.voiceNow]); R6.voice = R6.voice.slice(0, 4); }
+      R6.voiceNow = m; R6.voiceAt = Date.now();
+    }
+    $('daeVoiceNow').textContent = m ? '«' + m + '»' : 'Nessun messaggio';
+    var h = R6.voice.map(function (v) { var d = new Date(v[0]); return '<li><b>' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '</b> ' + esc(v[1]) + '</li>'; }).join('');
+    if (!h) h = '<li class="none">Nessun altro messaggio da quando è aperta la regia</li>';
+    if ($('daeVoiceLog').dataset.h !== h) { $('daeVoiceLog').dataset.h = h; $('daeVoiceLog').innerHTML = h; }
+  }
+  function r6IsDae(s) {
+    if (!s) return false;
+    if (s.layout === 'dae') return true;
+    return (s.layouts || []).some(function (l) { return l.id === s.layout && l.kind === 'aed'; });
+  }
+
+  // ---------- pannello DAE (regia DAE, come CtlVCEditor buildDaeRegia) ----------
+  var R6FAULTS = [['BATTERIA (una alla volta)', [['battery_low', 'Batteria quasi scarica'], ['battery_replace', 'Batteria da sostituire (critica)'], ['battery_dead', 'Batteria esaurita o assente']]],
+    ['PLACCHE', [['pads_expired', 'Placche scadute'], ['pads_damaged', 'Placche danneggiate / confezione aperta'], ['pads_unplugged', 'Cavo delle placche staccato dal dispositivo'], ['pads_poor_contact', 'Contatto scarso / impedenza alta']]],
+    ['DISPOSITIVO E AMBIENTE', [['maintenance', 'Autotest fallito (non critico)'], ['service_required', 'Guasto: chiamare l\'assistenza'], ['temperature', 'Temperatura fuori intervallo']]],
+    ['ALTRI (AVANZATI)', [['charge_fault', 'Errore di carica/scarica interno'], ['shock_button_stuck', 'Tasto di scarica bloccato'], ['memory_full', 'Memoria piena']]]];
+  function r6Sw(key, title, sub) { return '<label class="sw6" data-sw="' + key + '"><span class="t"><b>' + title + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span><input type="checkbox"><i class="knob6"></i></label>'; }
+  function r6Seg(key, items) { return '<span class="seg seg6" data-seg="' + key + '">' + items.map(function (x) { return '<button type="button" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</span>'; }
+  function r6Step(key, title, sub, unit) {
+    return '<div class="step6" data-step="' + key + '"><span class="t"><b>' + title + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span>' +
+      '<button type="button" data-d="-1" aria-label="meno">−</button><b class="v" data-u="' + (unit || '') + '">—</b><button type="button" data-d="1" aria-label="più">+</button></div>';
+  }
+  function r6BuildDae() {
+    var p = $('panel_dae'); if (!p || R6.daeBuilt) return; R6.daeBuilt = true;
+    var h = '<p class="dsub6">Sul monitor c\'è un DAE: da qui fai capitare i problemi tipici e decidi quando la scarica converte il ritmo.</p>' +
+      '<div class="dnow6" id="daeNow"></div>' +
+      '<div class="dhdr">Malfunzionamenti (anche a dispositivo spento)</div>' +
+      '<details class="dfold" id="daeFaults"><summary><b>Malfunzionamenti del dispositivo</b><small id="daeFaultSub"></small></summary>' +
+      R6FAULTS.map(function (g) { return '<div class="dhdr sm">' + g[0] + '</div>' + g[1].map(function (f) { return r6Sw('fault:' + f[0], f[1]); }).join(''); }).join('') +
+      r6Sw('fault_beep', 'Bip da spento', 'con un malfunzionamento: bip ogni 30 s (guasto grave: doppio ogni 15 s)') +
+      '<button type="button" id="daeFaultClear" class="ok6 wide6">Dispositivo a posto</button></details>' +
+      '<div class="dhdr">Qualità della RCP (guardi e scegli)</div>' +
+      '<div class="row6"><span class="l">Frequenza</span>' + r6Seg('cpr_rate', [['slow', 'Lenta'], ['ok', 'Corretta'], ['fast', 'Veloce']]) + '</div>' +
+      '<div class="row6"><span class="l">Profondità</span>' + r6Seg('cpr_depth', [['shallow', 'Superficiale'], ['ok', 'Corretta'], ['deep', 'Troppo profonda']]) + '</div>' +
+      '<div class="dhdr">Problemi durante l\'uso</div>' +
+      '<div class="two6"><button type="button" class="warn6" data-touch="3" data-ic="tap">Tocco del paziente · 3 s</button><button type="button" class="warn6" data-touch="10" data-ic="tap">Movimento · 10 s</button></div>' +
+      '<p class="hint">Durante l\'analisi: «Movimento rilevato». Anche la RCP in corso disturba l\'analisi.</p>' +
+      r6Sw('vehicle_motion', 'Ambulanza in movimento', 'artefatti con qualsiasi ritmo; il DAE ferma analisi e carica') +
+      r6Sw('pads_poor', 'Placche con contatto scarso', '«Controllare le piastre»: niente analisi finché non le sistemi') +
+      r6Sw('pads_on', 'Placche collegate', 'spento = placche tolte dal paziente: «Applicare le piastre»') +
+      r6Sw('pads_cable', 'Cavo delle placche collegato', 'spento = placche sul paziente ma cavo staccato: «Collegare il cavo»') +
+      '<div class="dhdr">Paziente pediatrico</div>' +
+      '<div class="row6">' + r6Seg('pads_type', [['adult', 'Placche per adulti'], ['pediatric', 'Placche pediatriche']]) + '</div>' +
+      r6Sw('aed_child', 'Modalità bambino del DAE', 'come il tasto pediatrico del dispositivo') +
+      r6Step('aed_ped_energy_j', 'Energia pediatrica', 'con placche pediatriche o modalità bambino', ' J') +
+      '<div class="dhdr">Quando la scarica converte</div>' +
+      '<div class="row6">' + r6Seg('outcome_mode', [['instructor', 'Decido io dopo ogni scarica'], ['auto', 'Regole automatiche']]) + '</div>' +
+      r6Step('shocks_to_convert', 'Scariche per convertire', 'FV e TV senza polso · 0 = mai', '') +
+      '<div class="step6"><span class="t"><b>Ritmo dopo la scarica</b></span><select id="daePost"></select></div>' +
+      '<div class="dhdr">Ciclo del DAE</div>' +
+      r6Step('aed_cpr_s', 'RCP fra le analisi', '', ' s') +
+      r6Sw('voice_prompts', 'Istruzioni vocali', '') +
+      r6Sw('device_realism', 'Comportamento fedele al dispositivo', 'es. in DAE: «Premere ANALIZZA» ogni 20 s; spento = come prima');
+    p.innerHTML = h;
+    $('daePost').innerHTML = Object.keys(RHYTHMS).map(function (r) { return '<option value="' + r + '">' + esc(RHYTHMS[r]) + '</option>'; }).join('');
+    $('daePost').onchange = function () { r6Cfg('post_shock_rhythm', $('daePost').value); };
+    p.addEventListener('change', function (e) {
+      var sw = e.target.closest('[data-sw]'); if (!sw || !state) return;
+      var k = sw.dataset.sw, v = e.target.checked, df = state.defib || {};
+      if (k.indexOf('fault:') === 0) command('set_device_fault', { kind: k.slice(6), on: v });
+      else if (k === 'fault_beep') command('set_device_fault_beep', v);
+      else if (k === 'vehicle_motion') command('vehicle_motion', v);
+      else if (k === 'pads_poor') command('set_pads_contact', v ? 'poor' : 'good');
+      else if (k === 'pads_on') command('set_sensor', { sensor: 'pads', connected: v });
+      else if (k === 'pads_cable') command('set_pads_cable', v ? 'connected' : 'disconnected');
+      else if (k === 'aed_child') command('set_aed_child_mode', v);
+      else r6Cfg(k, v);
+      void df;
+    });
+    p.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b || !state) return;
+      var seg = b.closest('[data-seg]'), st = b.closest('[data-step]');
+      if (b.dataset.touch) { var sec = +b.dataset.touch; command('patient_touch', sec).then(function (ok) { if (ok) msg('Movimento del paziente per ' + sec + ' s: il DAE interrompe l\'analisi'); }); return; }
+      if (b.id === 'daeFaultClear') {
+        if (Date.now() < R6.faultArm) { R6.faultArm = 0; command('clear_device_faults').then(function (ok) { if (ok) msg('Dispositivo a posto: nessun malfunzionamento'); }); }
+        else { R6.faultArm = Date.now() + 3000; setTimeout(function () { if (state) r6Dae(state); }, 3100); }
+        r6Dae(state); return;
+      }
+      if (seg) {
+        var k = seg.dataset.seg, v = b.dataset.v;
+        if (k === 'cpr_rate') command('set_cpr_quality', { rate: v });
+        else if (k === 'cpr_depth') command('set_cpr_quality', { depth: v });
+        else if (k === 'pads_type') command('set_pads_type', v);
+        else r6Cfg(k, v);
+        all('button', seg).forEach(function (x) { x.classList.toggle('active', x === b); });
+        return;
+      }
+      if (st) {
+        var key = st.dataset.step, cfg = (state.defib && state.defib.config) || {}, d = +b.dataset.d;
+        var spec = { aed_ped_energy_j: [10, 10, 200], shocks_to_convert: [1, 0, 9], aed_cpr_s: [30, 30, 300] }[key];
+        var cur = Number(cfg[key]); if (isNaN(cur)) return;
+        var n = Math.max(spec[1], Math.min(spec[2], cur + d * spec[0])); if (n === cur) return;
+        r6Cfg(key, n);
+      }
+    });
+  }
+  function r6Cfg(k, v) { var o = {}; o[k] = v; command('set_defib_config', o).then(function (ok) { if (ok && state) r6Dae(state); }); }
+  function r6Dae(s) {
+    var p = $('panel_dae'); if (!p || !R6.daeBuilt) return;
+    var df = s.defib || {}, cfg = df.config || {}, faults = (s.device_faults || []).map(String), avail = s.device_faults !== undefined;
+    var setSw = function (k, v, ok) { var l = p.querySelector('[data-sw="' + k + '"]'); if (!l) return; l.hidden = ok === false; var i = l.querySelector('input'); if (document.activeElement !== i) i.checked = !!v; };
+    R6FAULTS.forEach(function (g) { g[1].forEach(function (f) { setSw('fault:' + f[0], faults.indexOf(f[0]) >= 0, avail); }); });
+    setSw('fault_beep', s.device_fault_beep !== false, avail);
+    var names = []; R6FAULTS.forEach(function (g) { g[1].forEach(function (f) { if (faults.indexOf(f[0]) >= 0) names.push(f[1]); }); });
+    $('daeFaultSub').textContent = !avail ? 'Questo monitor non li ha ancora: aggiorna similFranz Monitor'
+      : (names.length ? names.length + (names.length === 1 ? ' attivo: ' : ' attivi: ') + names.join(', ') : 'nessuno · tocca per aprire');
+    $('daeFaults').classList.toggle('bad', names.length > 0);
+    var fc = $('daeFaultClear'), armed = Date.now() < R6.faultArm;
+    fc.textContent = armed ? 'Tocca di nuovo: risolve tutti i malfunzionamenti' : (names.length ? 'Dispositivo a posto (risolve tutto)' : 'Dispositivo a posto');
+    fc.disabled = !names.length; fc.classList.toggle('armed', armed);
+    setSw('vehicle_motion', s.vehicle_motion, s.vehicle_motion !== undefined);
+    setSw('pads_poor', df.pads_poor_contact);
+    setSw('pads_on', df.pads_applied !== undefined ? df.pads_applied : df.pads_connected);
+    setSw('pads_cable', df.pads_cable !== 'disconnected', df.pads_cable !== undefined);
+    setSw('aed_child', df.aed_child_mode, df.aed_child_mode !== undefined);
+    setSw('voice_prompts', cfg.voice_prompts);
+    setSw('device_realism', cfg.device_realism, cfg.device_realism !== undefined);
+    var segV = { cpr_rate: s.cpr_rate_quality === 'slow' ? 'slow' : s.cpr_rate_quality === 'fast' ? 'fast' : 'ok',
+                 cpr_depth: s.cpr_depth_quality === 'shallow' ? 'shallow' : s.cpr_depth_quality === 'deep' ? 'deep' : 'ok',
+                 pads_type: df.pads_type === 'pediatric' ? 'pediatric' : 'adult', outcome_mode: cfg.outcome_mode === 'auto' ? 'auto' : 'instructor' };
+    Object.keys(segV).forEach(function (k) {
+      var sg = p.querySelector('[data-seg="' + k + '"]'); if (!sg) return;
+      if (k === 'pads_type') sg.parentElement.hidden = df.pads_type === undefined;
+      all('button', sg).forEach(function (b) { b.classList.toggle('active', b.dataset.v === segV[k]); });
+    });
+    all('[data-step]', p).forEach(function (st) {
+      var k = st.dataset.step, v = cfg[k], b = st.querySelector('.v');
+      st.hidden = v === undefined && k === 'aed_ped_energy_j';
+      b.textContent = v === undefined ? '—' : v + (b.dataset.u || '');
+    });
+    if (document.activeElement !== $('daePost') && cfg.post_shock_rhythm) $('daePost').value = cfg.post_shock_rhythm;
+    var on1 = s.monitor_on;
+    $('daeNow').textContent = 'Adesso: dispositivo ' + (on1 ? 'acceso' : 'spento') + ' · ' + ($('v_defib').textContent || '') + ' · ' + (df.shocks_delivered || df.shock_count || 0) + ' scariche' +
+      (df.message ? ' — «' + df.message + '»' : '');
+  }
+
+  // ---------- miniature delle morfologie ECG (porting di CtlEcgThumb.m: somme di gaussiane + tratto ST) ----------
+  function eBeat(g, st, j, end, ej, ee) { return { g: g, st: st || 0, j: j === undefined ? 45 : j, end: end === undefined ? 200 : end, ej: ej || 8, ee: ee || 30 }; }
+  function eAt(b, t) {
+    var v = 0;
+    for (var i = 0; i + 2 < b.g.length; i += 3) { var d = (t - b.g[i + 1]) / b.g[i + 2]; if (d > -6 && d < 6) v += b.g[i] * Math.exp(-0.5 * d * d); }
+    if (b.st) v += b.st * (1 / (1 + Math.exp(-(t - b.j) / b.ej)) - 1 / (1 + Math.exp(-(t - b.end) / b.ee)));
+    return v;
+  }
+  function eB(o) {
+    var a = { p: 0.12, pc: -170, q: -0.07, r: 1, s: -0.18, t: 0.28, tc: 250, ts: 48, w: 1, st: 0, j: 45, end: 200, ej: 8, ee: 30, x: [] };
+    Object.keys(o || {}).forEach(function (k) { a[k] = o[k]; });
+    return eBeat([a.p, a.pc, 22, a.q, -24 * a.w, 7 * a.w, a.r, 0, 10 * a.w, a.s, 24 * a.w, 8 * a.w, a.t, a.tc, a.ts].concat(a.x), a.st, a.j, a.end, a.ej, a.ee);
+  }
+  function eRaw() { return eBeat([].slice.call(arguments)); }
+  function eRawSt(st, j, end, ej, ee) { return eBeat([].slice.call(arguments, 5), st, j, end, ej, ee); }
+  function eLeads(key) {
+    var L = {
+      'st:none': [['II', eB()]], 'bbb:none': [['II', eB()]],
+      'st:stemi_inferior': [['III', eB({ q: -0.2, r: 0.5, s: 0, t: 0.3, st: 0.62, end: 225 })], ['aVL', eB({ r: 0.45, s: -0.1, t: -0.15, st: -0.32, ee: 22 })]],
+      'st:stemi_inferoposterior': [['III', eB({ q: -0.2, r: 0.5, s: 0, t: 0.3, st: 0.62, end: 225 })], ['V2', eB({ q: 0, r: 0.8, s: -0.3, t: 0.3, st: -0.42, w: 1.15, ee: 22 })]],
+      'st:stemi_anterior': [['V3', eB({ q: -0.28, r: 0.25, s: 0, t: 0.4, st: 0.8, end: 230 })], ['III', eB({ r: 0.45, t: -0.1, st: -0.25, ee: 22 })]],
+      'st:stemi_lateral': [['aVL', eB({ q: -0.15, r: 0.5, s: 0, t: 0.25, st: 0.5, end: 220 })], ['III', eB({ r: 0.4, s: -0.3, t: -0.12, st: -0.32, ee: 22 })]],
+      'st:stemi_posterior': [['V2', eB({ q: 0, r: 0.85, s: -0.25, t: 0.32, st: -0.45, w: 1.2, ee: 22 })], ['V8', eB({ q: -0.1, r: 0.3, s: 0, t: 0.12, st: 0.3, end: 215 })]],
+      'st:nstemi_depression': [['V5', eB({ r: 0.75, t: 0.05, st: -0.4, ee: 18 })], ['V6', eB({ r: 0.65, t: -0.12, st: -0.32, ee: 18 })]],
+      'st:left_main': [['aVR', eB({ p: -0.08, q: 0, r: -0.55, s: 0.1, t: 0.12, st: 0.4, end: 215 })], ['V5', eB({ r: 0.75, t: 0.05, st: -0.5, ee: 18 })]],
+      'st:wellens': [['V2', eB({ q: 0, r: 0.5, s: -0.7, t: -0.12, tc: 270, ts: 34, x: [0.12, 205, 28] })], ['V3', eB({ q: 0, r: 0.8, s: -0.4, t: -0.55, tc: 265, ts: 46 })]],
+      'st:de_winter': [['V3', eB({ q: 0, r: 0.6, s: -0.55, t: 0.95, tc: 235, ts: 46, x: [-0.28, 70, 30] })]],
+      'st:pericarditis': [['II', eB({ r: 0.7, s: -0.05, t: 0.3, st: 0.36, ej: 22, end: 195, x: [-0.12, -95, 30] })], ['V5', eB({ r: 0.75, s: -0.05, t: 0.32, st: 0.34, ej: 22, end: 195, x: [-0.11, -95, 30] })]],
+      'bbb:rbbb': [['V1', eRaw(0.1, -170, 22, 0.28, -34, 10, -0.45, -6, 12, 0.85, 34, 20, -0.22, 260, 50)], ['V6', eRaw(0.12, -170, 22, -0.06, -30, 7, 0.9, -8, 11, -0.38, 40, 26, 0.25, 260, 48)]],
+      'bbb:lbbb': [['V1', eRawSt(0.16, 70, 200, 14, 30, 0.1, -175, 22, 0.06, -52, 8, -1.15, 0, 30, 0.35, 255, 55)], ['V6', eRawSt(-0.1, 80, 200, 14, 30, 0.12, -175, 22, 0.75, -22, 22, 0.75, 28, 22, -0.3, 265, 55)]],
+      'bbb:lafb': [['I', eB({ q: -0.12, r: 0.9, s: 0 })], ['III', eB({ q: 0, r: 0.22, s: -0.95, t: 0.12, x: [0, 0, 1] })]],
+      'bbb:rbbb_lafb': [['V1', eRaw(0.1, -170, 22, 0.28, -34, 10, -0.45, -6, 12, 0.85, 34, 20, -0.22, 260, 50)], ['III', eRaw(0.1, -170, 22, 0.22, -30, 9, -0.95, 4, 14, -0.25, 44, 22, 0.12, 260, 48)]],
+      'extra:hyperkalemia': [['V3', eB({ p: 0.06, q: 0, r: 0.7, s: -0.45, t: 1.05, tc: 225, ts: 26, w: 1.15 })]],
+      'extra:hyperkalemia_severe': [['II', eRaw(0.75, 0, 34, -0.6, 95, 48, 0.7, 250, 62)]],
+      'extra:hypokalemia': [['V3', eB({ t: 0.08, st: -0.1, ee: 20, x: [0.2, 420, 45] })]],
+      'extra:long_qt': [['II', eB({ t: 0.3, tc: 400, ts: 70 })]],
+      'extra:lvh': [['V1', eB({ q: 0, r: 0.18, s: -1.7, t: 0.3, st: 0.12 })], ['V5', eB({ r: 2, s: -0.1, t: -0.4, tc: 270, ts: 46, st: -0.22, ee: 34 })]],
+      'extra:wpw': [['II', eB({ pc: -115, q: 0, r: 1, s: -0.1, t: -0.12, w: 1.25, x: [0.34, -42, 20] })]],
+      'extra:brugada': [['V1', eRaw(0.08, -170, 22, 0.2, -30, 9, -0.4, -4, 11, 0.7, 36, 18, 0.32, 85, 34, -0.3, 215, 44)], ['V2', eRaw(0.1, -170, 22, 0.25, -30, 9, -0.6, -4, 11, 0.85, 36, 18, 0.4, 88, 36, -0.35, 220, 44)]],
+      'extra:pe': [['I', eB({ q: 0, r: 0.6, s: -0.5 })], ['III', eB({ q: -0.28, r: 0.6, s: 0, t: -0.22 })]],
+      'extra:hypothermia': [['V4', eB({ p: 0.07, s: -0.05, t: 0.22, tc: 380, ts: 65, x: [0.36, 48, 15] })]]
+    };
+    return L[key] || null;
+  }
+  var E_STRIP = 3600;
+  function eEvery(t0, step) { var o = []; for (var t = t0; t < E_STRIP && o.length < 16; t += step) o.push(t); return o; }
+  function eStrip(key) {
+    var keys = ['av_block:none', 'av_block:first', 'av_block:mobitz1', 'av_block:mobitz2', 'av_block:2to1', 'av_block:high_grade', 'av_block:third', 'extra:low_voltage'];
+    var mode = keys.indexOf(key); if (mode < 0) return null;
+    var T0 = [150, 120, 120, 120, 100, 100, 60, 100], ST = [800, 800, 720, 720, 600, 520, 640, 560];
+    var s = { p: eEvery(T0[mode], ST[mode]), r: [], ra: [], wide: false };
+    if (mode === 6) { s.r = eEvery(520, 1650); s.ra = s.r.map(function () { return 1; }); s.wide = true; return s; }
+    s.p.forEach(function (t, i) {
+      var d = -1, a = 1;
+      if (mode === 0) d = 165; else if (mode === 1) d = 320; else if (mode === 2) d = [170, 260, 350, -1][i % 4];
+      else if (mode === 3) d = i === 2 ? -1 : 180; else if (mode === 4) d = i % 2 === 0 ? 180 : -1; else if (mode === 5) d = i % 3 === 0 ? 180 : -1;
+      else if (mode === 7) { d = 160; a = i % 2 === 0 ? 0.42 : 0.24; }
+      if (d >= 0) { s.r.push(t + d); s.ra.push(a); }
+    });
+    return s;
+  }
+  function eTrace(h, x0, x1, t0, t1, f) {
+    var n = Math.max(40, Math.round((x1 - x0) * 2)), ys = [], lo = 1e9, hi = -1e9;
+    for (var i = 0; i <= n; i++) { var y = f(t0 + (t1 - t0) * i / n); ys.push(y); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    if (hi - lo < 1.25) { var add = 1.25 - (hi - lo); hi += add * 0.75; lo -= add * 0.25; }
+    var pad = 4, sc = (h - 2 * pad) / (hi - lo), yb = pad + hi * sc, out = '', bl = '';
+    for (var x = x0 + 2; x < x1 - 2; x += 7) bl += 'M' + x.toFixed(1) + ' ' + yb.toFixed(1) + 'h' + Math.min(3, x1 - 2 - x).toFixed(1);
+    out += '<path class="ethbl" d="' + bl + '" stroke-width="1"/>';
+    var d = ys.map(function (y, i) { return (i ? 'L' : 'M') + (x0 + (x1 - x0) * i / n).toFixed(1) + ' ' + (yb - y * sc).toFixed(1); }).join('');
+    return out + '<path class="ethtr" d="' + d + '" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+  }
+  var E_CACHE = {};
+  function r6EcgThumb(group, value, w, h) {
+    var key = group + ':' + value, ck = key + ':' + w + 'x' + h;
+    if (E_CACHE[ck] !== undefined) return E_CACHE[ck];
+    var leads = eLeads(key), strip = leads ? null : eStrip(key), body = '';
+    if (!leads && !strip) { E_CACHE[ck] = ''; return ''; }
+    if (leads) {
+      var cw = w / leads.length;
+      leads.forEach(function (l, i) {
+        body += eTrace(h, i * cw + 3, (i + 1) * cw - 3, -330, 560, function (t) { return eAt(l[1], t); });
+        body += '<text x="' + (i * cw + 5).toFixed(1) + '" y="11" font-size="9" font-weight="700" class="ethlab">' + l[0] + '</text>';
+        if (i > 0) body += '<path d="M' + (i * cw).toFixed(1) + ' 4V' + (h - 4) + '" class="ethsep"/>';
+      });
+    } else {
+      var PW = eBeat([0.13, 0, 24]), QN = eBeat([-0.07, -24, 7, 1, 0, 10, -0.18, 24, 8, 0.26, 250, 46]), QW = eBeat([-0.25, -30, 12, 0.95, 4, 24, -0.45, 62, 26, -0.3, 290, 60]);
+      var q = strip.wide ? QW : QN;
+      body += eTrace(h, 3, w - 3, 0, E_STRIP, function (t) {
+        var v = 0, i;
+        for (i = 0; i < strip.p.length; i++) if (Math.abs(t - strip.p[i]) < 150) v += eAt(PW, t - strip.p[i]);
+        for (i = 0; i < strip.r.length; i++) if (t - strip.r[i] > -120 && t - strip.r[i] < 520) v += strip.ra[i] * eAt(q, t - strip.r[i]);
+        return v;
+      });
+    }
+    var svg = '<svg class="ecgth" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true"><rect class="ethbg" width="' + w + '" height="' + h + '" rx="6"/>' + body + '</svg>';
+    E_CACHE[ck] = svg; return svg;
+  }
+  function r6Thumbs() {                       // miniature nei tasti del pannello «Morfologia ECG» (una volta, dopo buildEcgm)
+    if (R6.thumbs) return;
+    var bs = all('.ecgopts[data-f] button'); if (!bs.length) return;
+    R6.thumbs = true;
+    bs.forEach(function (b) {
+      var f = b.parentElement.dataset.f, sv = r6EcgThumb(f, b.dataset.v, 150, 40);
+      if (!sv) return;
+      b.classList.add('hasth');
+      var sp = document.createElement('span'); sp.className = 'eth'; sp.innerHTML = sv; b.insertBefore(sp, b.firstChild);
+    });
+  }
+  // ---------- disegno a ogni stato ----------
+  // tessere: stessi testi e stessa gerarchia del controller (valore vero in grande, sotto che cosa vedono i partecipanti)
+  function r6Tiles(s) {
+    var sens = s.sensors || {}, pulse = s.pulse_present !== false, num = function (v, d) { return v === null || v === undefined ? '--' : (d ? Number(v).toFixed(d).replace('.', ',') : String(Math.round(v))); };
+    var ecgOn = !!(sens.ecg || sens.pads), monHr = ecgOn ? 'monitor ' + num(s.displayed_heart_rate_bpm) : 'senza ECG';
+    var vp = $('v_pulse'), mh = $('m_hr');
+    var av = s.ecg_morphology && s.ecg_morphology.av_block;
+    // tessera stretta (schermo da 1024): «ROSC 82» al posto di «al ROSC: 82», così non si taglia (nessun testo rimpicciolito)
+    var narrow = vp.parentElement && vp.parentElement.parentElement && vp.parentElement.parentElement.getBoundingClientRect().width < 190;
+    vp.textContent = !pulse ? 'SENZA POLSO · ' + (narrow ? 'ROSC ' : 'al ROSC: ') + num(s.heart_rate_bpm)
+      : (s.av_block_active && av && av !== 'first' && s.atrial_rate_bpm != null ? 'con polso · atri ' + num(s.atrial_rate_bpm) + ' · ' + monHr : 'con polso · ' + monHr);
+    vp.classList.remove('none'); vp.classList.toggle('nopulse', !pulse); mh.hidden = true;
+    var bp = [];
+    if (sens.art) bp.push('ART ' + num(s.art_displayed_systolic_mmhg) + '/' + num(s.art_displayed_diastolic_mmhg));
+    if (s.nibp_status === 'measuring') bp.push('NIBP in corso…');
+    else if (s.nibp_last_systolic_mmhg != null) bp.push('NIBP ' + s.nibp_last_systolic_mmhg + '/' + s.nibp_last_diastolic_mmhg);
+    $('m_bp').textContent = 'monitor: ' + (bp.length ? bp.join(' · ') : '--');
+    $('m_spo2').textContent = 'monitor: ' + num(s.spo2_displayed);
+    $('m_co2').textContent = !sens.etco2 ? 'monitor: senza CO₂' : (s.ventilation_manual ? 'a mano: FR ' + num(s.respiratory_rate_measured) + ' · EtCO₂ ' + num(s.etco2_displayed) : 'monitor: EtCO₂ ' + num(s.etco2_displayed));
+    $('m_temp').textContent = sens.temp ? 'monitor: temperatura visibile' : 'monitor: temp senza sonda';
+    ['m_bp', 'm_spo2', 'm_co2', 'm_temp'].forEach(function (k) { $(k).classList.remove('none'); });
+    var d = s.defib || {}, md = d.mode || 'off', sh = d.shock_count || 0;
+    $('v_defib').textContent = md === 'off' ? 'Non attiva' : md === 'aed' ? 'DAE' : md === 'pacer' ? 'Pacer' : 'Manuale ' + (d.energy_j || '--') + ' J';
+    $('v_defib').parentElement.parentElement.classList.toggle('off6', md === 'off');
+    var ds = $('v_defib_sub'), op = !!d.outcome_pending, cm = s.cpr_metrics || {}, sub, col = '';
+    sub = op ? 'ATTENDE LA TUA DECISIONE' : (s.monitor_on === false ? 'dispositivo spento · ' + sh + ' scariche'
+      : sh + ' scariche' + ({ charging: ' · in carica', ready: ' · CARICO' }[d.charge] || ''));
+    if (op) col = 'var(--c-yellow)';
+    else if (!pulse && cm.ccf_percent != null) {
+      sub = sh + ' scariche · CCF ' + Math.round(cm.ccf_percent) + ' %' + (cm.last_pre_shock_s != null ? ' · pre ' + Math.round(cm.last_pre_shock_s) + ' s' : '');
+      col = cm.ccf_percent >= 80 && (cm.last_pre_shock_s == null || cm.last_pre_shock_s <= 10) ? 'var(--c-green)' : (cm.ccf_percent >= 60 ? 'var(--c-orange, #ff9f0a)' : 'var(--c-red)');
+    }
+    ds.textContent = sub; ds.style.color = col;
+  }
+
+  function r6Render(s) {
+    if (!s || !$('sbar')) return;
+    r6Tiles(s);
+    var dae = r6IsDae(s);
+    if (R6.dae !== dae) {
+      var first = R6.dae === null; R6.dae = dae; R6.sensSig = '';
+      document.body.classList.toggle('dae6', dae);
+      $('v_defib_cap').textContent = dae ? 'DAE · analisi e scariche' : 'Terapia elettrica';
+      $('rcVoice').hidden = !dae; $('rcQuick').hidden = dae;
+      if (dae) { r6BuildDae(); showCard('panel_dae'); } else if (card === 'panel_dae') showCard('card_rhythm');
+      if (!first) msg(dae ? 'Regia DAE: sul monitor c\'è un DAE' : 'Regia completa: sul monitor c\'è un monitor');
+    }
+    if (dae) { r6Voice(s); r6Dae(s); }
+    r6Auto(s);
+    // accensione: tasto largo; acceso = stato (verde tenue), non un tasto spento
+    var pb = $('powerBtn'), isOn = !!s.monitor_on, armed = Date.now() < R6.powerArm;
+    pb.textContent = isOn ? (s.monitor_on_by === 'istruttore' ? '● ACCESO dall\'istruttore' : '● ACCESO') : (armed ? 'Tocca di nuovo per accendere' : 'Accendi il dispositivo');
+    pb.className = 'powerbtn' + (isOn ? ' on' : '') + (armed && !isOn ? ' armed' : '');
+    pb.disabled = isOn || s.monitor_on === undefined;
+    r6Sens(s);
+    r6Thumbs();
+    var ph = scenPhase(s), es = $('endScen');
+    es.querySelector('small').textContent = es.disabled ? 'dopo Avvia' : 'SCENARIO';
+    r6Foot(); r6Bar();
+  }
+  // 05/12: avviso dell'avanzamento automatico (come refreshNotice del controller): «Automatico: …» e «Annulla · N s» finché il
+  // monitor lo permette; un solo «Annulla» per avanzamento; il conto alla rovescia è locale (lo stato arriva ogni 1-2 s)
+  var AUTO = { seq: -1, until: 0, undone: -1, busy: -1, timer: 0 };
+  function r6Auto(s) {
+    var aa = s && s.auto_action, now = Date.now();
+    if (!aa) { if (AUTO.busy < 0) { AUTO.seq = -1; AUTO.undone = -1; } }
+    else {
+      var seq = Number(aa.seq), rem = Number(aa.remaining_s) || 0;
+      if (seq !== AUTO.seq) { AUTO.seq = seq; AUTO.until = now + rem * 1000; }
+    }
+    var left = Math.ceil((AUTO.until - now) / 1000), show = !!aa && left > 0 && AUTO.seq !== AUTO.undone;
+    $('autoBand').hidden = !show;
+    if (show) {
+      $('autoText').textContent = 'Automatico: ' + (aa.text || '');
+      $('autoUndo').textContent = AUTO.busy === AUTO.seq ? 'Annullo…' : 'Annulla · ' + left + ' s';
+      $('autoUndo').disabled = AUTO.busy === AUTO.seq || isObserver();
+      if (!AUTO.timer) AUTO.timer = setTimeout(function () { AUTO.timer = 0; if (state) r6Auto(state); }, 500);
+    }
+  }
+  function r6AutoUndo() {
+    var seq = AUTO.seq; if (AUTO.busy === seq || AUTO.undone === seq) return;
+    AUTO.busy = seq; if (state) r6Auto(state);
+    command('undo_auto_action').then(function (ok) {
+      AUTO.busy = -1;
+      if (ok) { AUTO.undone = seq; msg('Annullato: il paziente torna com\'era prima dell\'esito'); }
+      else if (/nothing to undo/.test(lastCmdErr)) { AUTO.undone = seq; msg('Troppo tardi: i 5 s per annullare sono passati', true); }
+      if (state) r6Auto(state);
+    });
+  }
+  function r6Init() {
+    $('autoUndo').onclick = r6AutoUndo;
+    var hrl = document.querySelector('.ctl[data-p="heart_rate_bpm"] > label');      // come il controller: «Frequenza cardiaca»
+    if (hrl && hrl.firstChild && hrl.firstChild.nodeType === 3) hrl.firstChild.nodeValue = 'Frequenza cardiaca ';
+    if (!$('sbar')) return;
+    $('sbName').onclick = r6Menu; $('menuBtn').onclick = r6Menu;
+    $('sbAud').onclick = function () { r6Open('panel_alarms'); };
+    $('clockBtn').onclick = r6ClockMenu; $('fDur').onclick = r6DurMenu;
+    all('#fMode button').forEach(function (b) { b.onclick = function () { r6Mode(b.dataset.m === 'prep'); }; });
+    $('prepDrop').onclick = r6Drop;
+    $('powerBtn').onclick = r6Power;
+    $('sGrid').onclick = r6SensTap;
+    $('sensFig').onclick = function () { figOpen(); };
+    $('sheetNo').onclick = r6SheetClose;
+    $('sheet6').addEventListener('click', function (e) { if (e.target === $('sheet6')) r6SheetClose(); });
+    $('sheetB').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b || b.classList.contains('off')) return;
+      var it = b.dataset.i !== undefined ? R6.sheetFns[0][+b.dataset.i] : R6.sheetFns[1][+b.dataset.a];
+      r6SheetClose(); if (!it) return;
+      if (typeof it[1] === 'function') it[1](); else r6Open(it[1]);
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('sheet6').hidden) r6SheetClose(); });
+    // scheda «ECG trasmesso» in fondo al pannello Ritmo (come il controller § 4.8)
+    var tx = $('tx12'); if (tx) { $('card_rhythm').appendChild(tx); $('tx12Close').textContent = '✕'; $('tx12Close').setAttribute('aria-label', 'Chiudi l\'avviso'); }
+    if (navigator.getBattery) navigator.getBattery().then(function (b) {
+      var upd = function () { R6.dev = (b.level === 1 && b.charging && b.chargingTime === 0) ? null : { level: b.level, charging: b.charging }; r6Bar(); };
+      ['levelchange', 'chargingchange'].forEach(function (ev) { b.addEventListener(ev, upd); }); upd();
+    }).catch(function () {});
+    setInterval(r6Bar, 1000);
+    r6Card(card); r6Foot(); r6Bar();
+  }
+  r6Init();
+
   setMode(0);
   showCard(card);
   api('GET', '/api/v1/health').then(function (h) {
     setConn(true, 'monitor raggiungibile'); $('device').textContent = '→ ' + h.device_id + (h.version && h.version !== '?' ? ' · v' + h.version : '');
+    R6.name = h.name || 'Monitor ' + String(h.device_id || '').replace(/^monitor-0*/, ''); r6Bar();
+    if (h.version && h.version !== '?') { UPD.ver = String(h.version); updPaint(); }
+    if (token) checkUpdates(false);      // ANDROID (13/12): «Monitor: versione X»     // 05/12 REGIA v6: nome del monitor
   }).catch(function () { setConn(false, 'monitor non raggiungibile'); });
   if (token) showConsole(); else showLogin('');
 })();

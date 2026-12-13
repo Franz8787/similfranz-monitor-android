@@ -2,12 +2,61 @@
 
 Tutte le modifiche che contano per chi usa similFranz Monitor per Android, versione per versione, con il **perché**.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i numeri di versione seguono il
-[Versionamento Semantico](https://semver.org/lang/it/): finché il progetto è in `0.x` ogni versione minore può cambiare
-l'interfaccia. Gli APK di ogni versione sono nella pagina [Releases](https://github.com/Franz8787/similfranz-monitor-android/releases);
+[Versionamento Semantico](https://semver.org/lang/it/). Gli APK di ogni versione sono nella pagina [Releases](https://github.com/Franz8787/similfranz-monitor-android/releases);
 ogni versione ha anche un DOI su Zenodo (quello generale, [10.5281/zenodo.24563982](https://doi.org/10.5281/zenodo.24563982),
 punta sempre all'ultima).
 
 ## [Non ancora rilasciato]
+
+## [1.0.2] · 2026-12-14
+
+Prima versione 1.0 pubblica: raccoglie tutto quello che è stato fatto dopo la 0.2.1 (le versioni intermedie, dalla 0.2.2
+alla 1.0.1, sono servite solo per le prove sui tablet). **Dalla 0.2.1 si aggiorna a mano una volta** (APK della
+Release, come sempre); da qui in poi monitor e controller si aggiornano da soli, con un clic.
+
+### Aggiunto
+- **Aggiornamento con un clic**: sul monitor ☰ › Aggiornamenti, sul controller «Monitor ⋯ › Aggiornamenti del
+  controller». L'app legge l'ultima Release di questa repository, controlla edizione, versione, impronta SHA-256 e firma
+  dell'APK e lo passa ad Android™, che chiede «Installa»; poi l'app si riapre da sola. Il controller collegato al monitor
+  (che non ha internet) scarica attraverso il monitor. Il controllo automatico si fa al più una volta al giorno e mai a
+  scenario avviato. *Perché:* chi riceve i tablet deve poter avere le correzioni senza computer, cavi o comandi.
+- Schermata a tutto schermo durante scaricamento e installazione, e avviso se gli aggiornamenti non vengono controllati
+  da 30 giorni. *Perché:* durante l'installazione nessuno deve toccare il tablet pensando che sia bloccato, e un tablet
+  rimasto a lungo in un armadio deve ricordare di aggiornarsi prima della sessione.
+- Controller: **«Monitor ⋯ › Aggiorna monitor e controller»** aggiorna prima il monitor e poi il controller; se le due
+  versioni restano diverse lo dicono tutti e due. *Perché:* monitor e controller devono parlare la stessa versione.
+- **Registro tecnico** sul tablet, in Documenti › similFranz › log: avvii, tocchi, comandi, collegamenti, aggiornamenti
+  ed errori, **senza dati dei partecipanti**. *Perché:* quando qualcosa non va durante una sessione, il registro permette
+  di capire che cosa è successo anche giorni dopo, senza ricostruirlo a memoria.
+- Controller: i **tasti fisici del volume**, con il controller collegato a un monitor, chiedono «Di quale dispositivo
+  vuoi variare il volume?» (questo controller o il monitor); la scelta vale qualche secondo dall'ultima pressione.
+  *Perché:* chi conduce la simulazione regola l'audio del monitor senza alzarsi e senza aprire menu.
+- **Regia web rinnovata**, con la stessa impaginazione del controller: tema chiaro (☰ › Aspetto), metronomo RCP per
+  l'istruttore, volume del tablet monitor, avviso «Automatico … Annulla», pannello DAE con la voce del DAE, scheda SpO₂
+  separata. Nel menu ☰ si leggono la versione del monitor e, se c'è, l'aggiornamento disponibile (si installa dal menu
+  del monitor). *Perché:* formatori, istruttori e facilitatori di simulazione che usano il computer al posto del
+  controller devono trovare gli stessi comandi, nello stesso posto.
+
+### Cambiato
+- Monitor: l'avviso «Tasti del guscio NON attivi» compare solo a chi ha attivato i tasti del guscio almeno una volta.
+  *Perché:* chi usa il tablet senza guscio non ha bisogno dei tasti e non deve vedere un avviso fisso.
+- Monitor: nel menu, «Spegni lo schermo» ricorda che nel guscio lo schermo si riaccende con il tasto giallo.
+  *Perché:* a schermo spento il tablet nel guscio non deve sembrare guasto.
+- Controller: «Elimina questo stato» chiede conferma. *Perché:* uno stato personale preparato con cura non deve
+  sparire con un tocco sbagliato.
+
+### Corretto
+- Monitor: con l'app aperta il Wi-Fi® con internet non si ricollegava più dopo essere stato spento e riacceso (la rete
+  diretta per il controller, nata prima, lo impediva). Ora il monitor aspetta qualche secondo il Wi-Fi normale prima di
+  creare la rete diretta, e «Aggiornamenti» prova da solo a rimettere il collegamento a internet prima di dire che
+  manca. *Perché:* senza internet non arrivano gli aggiornamenti, e chiudere il monitor per rimediare non è ovvio.
+- Controller: dopo «Attiva» la riga dello stato si chiude e l'elenco si sposta; un secondo tocco nello stesso punto
+  apriva lo stato sotto. Ora per un secondo e mezzo i tocchi sulle righe non fanno nulla. *Perché:* chi tocca due volte
+  per sicurezza non deve trovarsi aperto un altro stato.
+- Storia Sim e debriefing: anche le simulazioni salvate prima della 0.2.1 mostrano l'energia erogata di ogni scarica,
+  ricavata dal registro. *Perché:* le energie si discutono nel debriefing anche a distanza di giorni.
+
+Dettagli e come aggiornare: [note della versione 1.0.2](https://github.com/Franz8787/similfranz-monitor-android/releases/tag/v1.0.2).
 
 ## [0.2.1] · 2026-12-01 · DOI [10.5281/zenodo.24702650](https://doi.org/10.5281/zenodo.24702650)
 
