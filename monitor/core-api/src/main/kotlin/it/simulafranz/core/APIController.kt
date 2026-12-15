@@ -164,6 +164,11 @@ class APIController(
     // ANDROID (audit 26/11, PUL-F5): tolta la pipeline di aggiornamento dei pacchetti .deb dell'iPad (SFUpdate, /api/v1/update*):
     // su Android le app si aggiornano installando l'APK nuovo
     var appVersion: String? = null
+    /** ANDROID (edizioni diverse 14/12): edizione dell'app (pubblica, personale, privata) in /api/v1/health: il controller di
+     *  un'altra edizione sa che il monitor si aggiorna dal suo menu e non dal controller */
+    var edition: String? = null
+    /** ANDROID (assistente del collegamento 14/12): stato del collegamento del monitor (Wi-Fi, gruppo, rete di casa…) in /api/v1/health */
+    @Volatile var linkState: (() -> Map<String, Any?>)? = null
 
     // ANDROID (dispositivi 29/11): stato del TABLET su cui gira il monitor, per la striscia «Dispositivi» del controller:
     // {battery: 0…100, charging: Bool, volume: 0…100 (volume multimediale del tablet)}. Non c'entra con la batteria SIMULATA
@@ -328,9 +333,11 @@ class APIController(
                 "ok" to true, "service" to "SimulaFranz_Monitor", "device_id" to state.deviceId,
                 // ANDROID: sull'iPad è CFBundleShortVersionString del bundle; qui la versione che l'app mette in appVersion
                 "device_type" to "multiparameter", "version" to (appVersion ?: "?"), "api" to "v1",
+                "edition" to edition,                                    // ANDROID (edizioni diverse 14/12)
                 "uptime_s" to (clock() - startTime).toInt(),
                 "auth" to "X-SimulaFranz-Token", "transports" to listOf("wifi", "direct"),
-                "controller_active" to (control.owner() != null)))
+                "controller_active" to (control.owner() != null),
+                "link" to (try { linkState?.invoke() } catch (e: Exception) { null })))
         }
         // ANDROID: associazione rapida (vedi onPairRequest)
         if (p == "/api/v1/pair") {

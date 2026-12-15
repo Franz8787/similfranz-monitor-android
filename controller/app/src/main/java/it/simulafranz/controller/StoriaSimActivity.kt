@@ -63,8 +63,14 @@ fun CtlPinStoriaShortcut(ctx: Context): String {
 }
 
 class StoriaSimActivity : Activity() {
-    private val BG = Color.rgb(9, 11, 15); private val CARD = Color.rgb(22, 27, 34); private val CARD2 = Color.rgb(33, 40, 50)
-    private val INK = Color.rgb(240, 245, 250); private val INK2 = Color.rgb(168, 181, 196); private val TINT = Color.rgb(10, 133, 255)
+    // 15/12: segue l'aspetto scelto nel controller (Monitor ⋯ › Aspetto): prima restava scura anche con il tema chiaro
+    private val chiaro: Boolean by lazy { try { getSharedPreferences("it.simulafranz.controller", 0).getString("sf_theme", null) == "light" } catch (e: Exception) { false } }
+    private val BG: Int by lazy { if (chiaro) Color.rgb(224, 229, 236) else Color.rgb(9, 11, 15) }
+    private val CARD: Int by lazy { if (chiaro) Color.WHITE else Color.rgb(22, 27, 34) }
+    private val CARD2: Int by lazy { if (chiaro) Color.rgb(228, 233, 240) else Color.rgb(33, 40, 50) }
+    private val INK: Int by lazy { if (chiaro) Color.rgb(22, 27, 34) else Color.rgb(240, 245, 250) }
+    private val INK2: Int by lazy { if (chiaro) Color.rgb(84, 96, 110) else Color.rgb(168, 181, 196) }
+    private val TINT: Int by lazy { if (chiaro) Color.rgb(0, 92, 200) else Color.rgb(10, 133, 255) }
     private lateinit var root: LinearLayout; private lateinit var bar: LinearLayout; private lateinit var body: FrameLayout
     private var renderer: PdfRenderer? = null; private var pfd: ParcelFileDescriptor? = null
     private var current: File? = null; private var zoom = 0.8f
@@ -98,7 +104,7 @@ class StoriaSimActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (current != null && intent?.getStringExtra("pdf") == null) showList() else super.onBackPressed() }
 
-    private fun canRead() = checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    private fun canRead() = it.simulafranz.uk.SFCompat.letturaOk(this)      // ANDROID (target 34, 14/12): da Android 11 senza permesso
     private fun route(i: Intent?) {
         val p = i?.getStringExtra("pdf")
         if (p != null && File(p).exists()) open(File(p)) else showList()

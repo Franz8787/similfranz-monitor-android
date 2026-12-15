@@ -100,7 +100,15 @@ fun CtlEcgThumb(group: String, value: String, w: Double, h: Double): CtlEcgThumb
     if (leads == null && strip == null) return null
     UIGraphicsBeginImageContextWithOptions(CGSizeMake(w, h), false, 0)
     val g = UIGraphicsGetCurrentContext()!!
-    g.setFillColor(CtlRGB(0.03, 0.05, 0.06)); UIBezierPath.bezierPathWithRoundedRect(CGRectMake(0, 0, w, h), 6).fill()
+    g.setFillColor(CTL_THUMB_BG); UIBezierPath.bezierPathWithRoundedRect(CGRectMake(0, 0, w, h), 6).fill()
+    // ANDROID (tema chiaro 14/12): carta ECG rosata con il reticolo rosso dei 5 mm, appena accennato (come l'iPad)
+    if (CtlLight) {
+        val gp = UIBezierPath.bezierPath(); gp.lineWidth = 0.5
+        var gx = 6.0; while (gx < w) { gp.moveToPoint(CGPointMake(gx, 1)); gp.addLineToPoint(CGPointMake(gx, h - 1)); gx += 6 }
+        var gy = 6.0; while (gy < h) { gp.moveToPoint(CGPointMake(1, gy)); gp.addLineToPoint(CGPointMake(w - 1, gy)); gy += 6 }
+        g.setStrokeColor(CTL_THUMB_GRID(0.05)); gp.stroke()
+        g.setStrokeColor(CTL_HAIR(0.06)); val fr = UIBezierPath.bezierPathWithRoundedRect(CGRectMake(0.25, 0.25, w - 0.5, h - 0.5), 6); fr.lineWidth = 1.0; fr.stroke()
+    }
     // linea di base tratteggiata molto tenue: serve a leggere sopra/sottoslivellamenti
     val labels = ArrayList<Pair<String, Double>>()
     fun trace(x0: Double, x1: Double, t0: Double, t1: Double, f: (Double) -> Double) {
@@ -111,19 +119,19 @@ fun CtlEcgThumb(group: String, value: String, w: Double, h: Double): CtlEcgThumb
         val pad = 4.0; val sc = (h - 2 * pad) / (hi - lo)
         val yb = pad + hi * sc
         val bl = UIBezierPath.bezierPath(); bl.lineWidth = 1.0
-        g.setStrokeColor(UIColor.colorWithWhite(1, 0.16))
+        g.setStrokeColor(CTL_THUMB_GRID(0.16))
         var x = x0 + 2; while (x < x1 - 2) { bl.moveToPoint(CGPointMake(x, yb)); bl.addLineToPoint(CGPointMake(Math.min(x + 3, x1 - 2), yb)); x += 7 }
         bl.stroke()
         val p = UIBezierPath.bezierPath(); p.lineWidth = 1.7; p.lineCapStyle = kCGLineCapRound; p.lineJoinStyle = kCGLineJoinRound
         for (i in 0..n) { val pt = CGPointMake(x0 + (x1 - x0) * i / n, yb - ys[i] * sc); if (i == 0) p.moveToPoint(pt) else p.addLineToPoint(pt) }
-        g.setStrokeColor(CTL_GREEN); p.stroke()
+        g.setStrokeColor(CTL_THUMB_INK); p.stroke()
     }
     if (leads != null) {
         val cw = w / leads.size
         for ((i, l) in leads.withIndex()) {
             trace(i * cw + 3, (i + 1) * cw - 3, -330.0, 560.0) { l.second.at(it) }
             labels.add(l.first to (i * cw + 5) / w)
-            if (i > 0) { g.setStrokeColor(UIColor.colorWithWhite(1, 0.10)); val s = UIBezierPath.bezierPath(); s.lineWidth = 1.0; s.moveToPoint(CGPointMake(i * cw, 4)); s.addLineToPoint(CGPointMake(i * cw, h - 4)); s.stroke() }
+            if (i > 0) { g.setStrokeColor(CTL_THUMB_GRID(0.10)); val s = UIBezierPath.bezierPath(); s.lineWidth = 1.0; s.moveToPoint(CGPointMake(i * cw, 4)); s.addLineToPoint(CGPointMake(i * cw, h - 4)); s.stroke() }
         }
     } else if (strip != null) {
         val q = if (strip.wide) QW else QN

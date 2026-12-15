@@ -287,21 +287,22 @@ private class CtlSensorTile(frame: CGRect, val key: String, name: String, privat
         if (armed == a) return
         armed = a
         if (a) {
-            backgroundColor = CTL_ORANGE.colorWithAlphaComponent(0.22); layer.borderWidth = 2.0; layer.borderColor = CTL_ORANGE.CGColor
-            stateL.text = "di nuovo: stacca"; stateL.textColor = CTL_ORANGE
+            backgroundColor = CtlTintBg(CTL_ORANGE, 0.22); layer.borderWidth = 2.0; layer.borderColor = CTL_ORANGE.CGColor
+            stateL.text = "di nuovo: stacca"; stateL.textColor = CtlTintInk(CTL_ORANGE)
         } else { shown = null; show(isOn) }
     }
     fun show(on: Boolean) {
         isOn = on
         if (shown == on || armed) return
         shown = on
-        backgroundColor = if (on) color.colorWithAlphaComponent(0.20) else CTL_CARD2
-        layer.borderWidth = 1.5; layer.borderColor = (if (on) color else CTL_LINE).CGColor
+        // ANDROID (tema chiaro 14/12): nel chiaro attaccata = colore della sonda al 12 % sul bianco con il filo; staccata senza filo
+        backgroundColor = if (on) CtlTintBg(color, 0.20) else CTL_CARD2
+        layer.borderWidth = if (CtlLight && !on) 0.0 else 1.5; layer.borderColor = (if (on) color else CTL_LINE).CGColor
         // ANDROID (icone sonde 21/11): icona Healthicons colorata; CtlIcon resta solo come riserva
         iconView.image = CtlSondaIcon(key, 28.0, if (on) color else CTL_INK3) ?: CtlIcon(icon, 24.0, if (on) color else CTL_INK3)
         nameL.textColor = if (on) CTL_INK else CTL_INK2
         // ANDROID (affordance 22/11, CTL-20 / CTL-02): stato anche come forma (● / ○) e «staccata» in INK2 (contrasto AA)
-        stateL.text = if (on) "● attaccata" else "○ staccata"; stateL.textColor = if (on) color else CTL_INK2
+        stateL.text = if (on) "● attaccata" else "○ staccata"; stateL.textColor = if (on) CtlTintInk(color) else CTL_INK2
     }
     /** spazio a destra occupato dal tasto del lato: il testo si ferma prima */
     fun reserve(w: Double) { if (tall) { nameL.frame = CGRectMake(42, frame.height / 2 - 24, frame.width - 46 - w, 28); stateL.frame = CGRectMake(11, frame.height / 2 + 7, frame.width - 15 - w, 16) } else { nameL.frame = CGRectMake(44, ty, frame.width - 50 - w, 20); stateL.frame = CGRectMake(44, ty + 20, frame.width - 50 - w, 16) }; stateL.adjustsFontSizeToFitWidth = true; stateL.minimumScaleFactor = 0.8 }
@@ -310,7 +311,8 @@ private class CtlSensorTile(frame: CGRect, val key: String, name: String, privat
 
 // MARK: -
 
-class CtlViewController(val model: CtlModel) : UIViewController() {
+// ANDROID (tema chiaro 14/12): from = regia di prima (cambio di tema): la nuova eredita pannello aperto, modifiche in attesa e Sala
+class CtlViewController(val model: CtlModel, private val from: CtlViewController? = null) : UIViewController() {
     // ANDROID (BugFixController 3): misure della tela larga (1228 punti sul Tab Active 2): colonne più larghe, centro più ampio.
     // 8 | sinistra 320 | 8 | centro 560 | 8 | destra 316 | 8 = 1228. Con una tela di 1024 si torna alle misure dell'iPad.
     private val W = CTL_W; private val H = CTL_H
@@ -384,7 +386,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     private lateinit var linkBar: UIView; private lateinit var linkText: UILabel; private lateinit var linkBtn: CtlButton; private lateinit var staleCover: UIView
     private var takeArmed = 0.0; private var lastRefreshAt = 0.0; private var battAt = -100.0; private var battCache = Pair(-1.0, false)
     private var sigBars: List<UIView> = emptyList(); private var sigAt = -100.0; private var sigShown = -1
-    private lateinit var sigText: UILabel; private lateinit var volText: UILabel; private lateinit var volIcon: UIImageView; private var volKey = ""; private lateinit var battBolt: UILabel; private lateinit var monBolt: UILabel; private lateinit var monBatt: UILabel; private lateinit var monBody: UIView; private lateinit var monFill: UIView
+    private lateinit var moveBtn: CtlButton; private lateinit var sigText: UILabel; private lateinit var volText: UILabel; private lateinit var volIcon: UIImageView; private var volKey = ""; private lateinit var battBolt: UILabel; private lateinit var monBolt: UILabel; private lateinit var monBatt: UILabel; private lateinit var monBody: UIView; private lateinit var monFill: UIView
     internal var sigForced: Int? = null      // ANDROID (segnale 29/11): solo per le prove (simulafranz-controller://segnale?n=0…4)
     private var scenBusy = false; private var stateBusyUntil = 0.0; private var scenBusyUntil = 0.0
     // ANDROID (funzioni 21/11): FINE SCENARIO, «Prossima fase», sola osservazione, banner in alto al centro (avanzamento
@@ -411,7 +413,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     private var daeMode: Boolean? = null; private lateinit var sensorHint: UILabel
     private val origFrame = HashMap<UIView, CGRect>()
     // ANDROID (sala 22/11): «Sala» in diretta (fotocamera frontale e microfono del monitor, niente registrazione): CtlSala.kt
-    private val sala = CtlSala(model); private lateinit var salaBtn: CtlButton
+    private val sala: CtlSala = from?.sala ?: CtlSala(model); private lateinit var salaBtn: CtlButton      // ANDROID (tema chiaro 14/12): la diretta della Sala continua
     // ANDROID (pannello RCP 22/11): «Come vedi l'RCP?» (CtlCprPanel.kt) sopra la regia; tocco unico sul tasto RCP
     private lateinit var cprPanel: CtlCprPanel; private var cprTapAt = -100.0
     // ANDROID (funzioni mancanti 22/11): pannello «Funzioni avanzate» (CtlMancanti.kt): trend, linee e ventilazione, allarmi, distrattori
@@ -423,11 +425,25 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         if (saved != null) for (o in saved) DictOf(o).takeIf { o is Map<*, *> }?.let { custom.add(it) }
         CtlHaptic.enabled = m.prefs.bool("sf_haptic", true)       // ANDROID (affordance 22/11, CTL-15)
     }
+    // ANDROID (tema chiaro 14/12): regia sostituita (cambio di tema): si fermano i suoi timer e i controlli periodici
+    private var retired = false
+    fun retire() { retired = true; refreshTimer?.invalidate(); refreshTimer = null; rampTimer?.invalidate(); rampTimer = null; view.removeFromSuperview() }
 
     // MARK: - Costruzione
 
     override fun viewDidLoad() {
-        Uk.after(15.0) { startUpdates() }      // ANDROID (aggiornamento con un clic 13/12)
+        Uk.after(15.0) { if (!retired) startUpdates() }      // ANDROID (aggiornamento con un clic 13/12)
+        // ANDROID (14/12, richiesta dell'utente): appena collegati e autorizzati, subito il controllo delle versioni (prima 15+4 s)
+        m.onAutorizzato = { if (!retired) { startUpdates(); checkVersions(false) } }
+        // ANDROID (tema chiaro 14/12): al cambio di tema lo stato della regia passa dalla vecchia alla nuova (come l'iPad, initWithModel:from:)
+        from?.let { o ->
+            sel = o.sel; open = o.open; prepare = o.prepare; prepSec = o.prepSec
+            pending.putAll(o.pending); pendingRhythm = o.pendingRhythm; pendingMorph = o.pendingMorph
+            onsetImmediate = o.onsetImmediate; lastState = o.lastState; quickSession = o.quickSession
+            quickCount.putAll(o.quickCount); obsForce = o.obsForce; faultsOpen = o.faultsOpen; faultsMore = o.faultsMore
+            tx12Dismissed = o.tx12Dismissed; tx12Flashed = o.tx12Flashed; autoSeqSeen = o.autoSeqSeen; autoUndone = o.autoUndone
+            lastShockSeen = o.lastShockSeen; wasMine = o.wasMine; sigForced = o.sigForced
+        }
         super.viewDidLoad()
         view.backgroundColor = CTL_BG
         val W = this.W; val H = this.H                                   // ANDROID (BugFixController 3): tela larga
@@ -461,23 +477,24 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         // 15 pt con il segno dello stato (✓ eseguito, ✕ non eseguito, ⓘ avviso); con modifiche preparate mostra l'elenco in attesa
         msgBox = UIView(CGRectMake(8, COLB - 108 - 8 - 44, CW - 16, 44)); msgBox.layer.cornerRadius = 10.0; msgBox.layer.borderWidth = 1.0
         msgBox.hidden = true; msgBox.accessibilityIdentifier = "msg.strip"; center.addSubview(msgBox)
-        msgDash = CtlDashBox(msgBox.bounds, CTL_YELLOW); msgDash.hidden = true; msgBox.addSubview(msgDash)
+        msgDash = CtlDashBox(msgBox.bounds, CTL_YELLOW_FILL); msgDash.hidden = true; msgBox.addSubview(msgDash)
         msgIcon = CtlLabel(CGRectMake(12, 0, 22, 44), "", 18.0, true, CTL_INK); msgIcon.textAlignment = NSTextAlignmentCenter; msgBox.addSubview(msgIcon)
         msg = CtlLabel(CGRectMake(40, 0, CW - 16 - 52, 44), "", 15.0, true, CTL_INK2); msg.numberOfLines = 2; msg.adjustsFontSizeToFitWidth = true; msg.minimumScaleFactor = 0.8
         msgBox.addSubview(msg)
         // ANDROID (funzioni 21/11): banner in alto nel pannello centrale (copre solo titolo e sottotitolo): avanzamento automatico
         // con «Annulla · N s» oppure «Il monitor ora è un DAE». Ben visibile, ma il pannello sotto resta usabile.
-        noticeBox = UIView(CGRectMake(8, 6, CW - 16, 72)); noticeBox.backgroundColor = CtlRGB(0.24, 0.17, 0.02); noticeBox.layer.cornerRadius = 10.0
-        noticeBox.layer.borderWidth = 1.5; noticeBox.layer.borderColor = CTL_YELLOW.CGColor; noticeBox.hidden = true; noticeBox.accessibilityIdentifier = "notice"
-        noticeText = CtlLabel(CGRectMake(14, 0, CW - 16 - 14 - 210, 72), "", 15.0, true, CtlRGB(1.0, 0.9, 0.6)); noticeText.numberOfLines = 3
+        noticeBox = UIView(CGRectMake(8, 6, CW - 16, 72)); noticeBox.backgroundColor = CTL_WARN_BG; noticeBox.layer.cornerRadius = 10.0
+        noticeBox.layer.borderWidth = 1.5; noticeBox.layer.borderColor = CTL_YELLOW_FILL.CGColor; noticeBox.hidden = true; noticeBox.accessibilityIdentifier = "notice"
+        noticeText = CtlLabel(CGRectMake(14, 0, CW - 16 - 14 - 210, 72), "", 15.0, true, CTL_WARN_INK); noticeText.numberOfLines = 3
         noticeText.adjustsFontSizeToFitWidth = true; noticeText.minimumScaleFactor = 0.75; noticeBox.addSubview(noticeText)
         noticeBtn = CtlButton.buttonWithTitle("Annulla", CtlButtonFilled, CTL_YELLOW, CGRectMake(CW - 16 - 200, 14, 188, 44)) { noticeTapped() }
-        noticeBtn.titleLabel.font = UIFont.boldSystemFontOfSize(15); noticeBtn.maxLines = 1; noticeBtn.setTitleColor(CtlRGB(0.10, 0.08, 0.0), UIControlStateNormal)
+        noticeBtn.titleLabel.font = UIFont.boldSystemFontOfSize(15); noticeBtn.maxLines = 1; noticeBtn.setTitleColor(CTL_ON_WARN, UIControlStateNormal)
         noticeBtn.accessibilityIdentifier = "notice.action"; noticeBox.addSubview(noticeBtn)
         center.addSubview(noticeBox)
         buildRight()
         buildBar()
         pairing = CtlPairingView(CGRectMake(0, 0, W, H), m)
+        CtlPairingView.onAggiornamenti = { openUpdates() }          // ANDROID (aggiornamenti senza monitor 14/12)
         view.addSubview(pairing)
         // ANDROID (pannello RCP 22/11): il pannello si aggiunge alla regia solo quando si apre
         cprPanel = CtlCprPanel(CGRectMake(0, 0, W, H), m); cprPanel.hidden = true
@@ -499,7 +516,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         refreshTimer = NSTimer.scheduledTimerWithTimeInterval(1.0, true) { if (CACurrentMediaTime() - lastRefreshAt > 0.9) refresh() }
         rampTimer = NSTimer.scheduledTimerWithTimeInterval(0.25, true) { refreshRampNotes() }      // ANDROID (26/11)
         refresh()
-        showSplash(false)
+        if (from == null) showSplash(false)      // ANDROID (tema chiaro 14/12): al cambio di tema niente schermata di avvio
     }
 
     private fun buildTiles() {
@@ -511,6 +528,8 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         for (k in TileOrder()) {
             val t = UIControl(CGRectMake(x, 8, w, 92))
             t.backgroundColor = CTL_CARD; t.layer.cornerRadius = 12.0; t.layer.borderWidth = 2.0; t.layer.borderColor = UIColor.clearColor.CGColor
+            // ANDROID (tema chiaro 14/12): come le carte: ombra quasi impercettibile
+            if (CtlLight) { t.layer.shadowColor = CTL_CARD_SHADOW; t.layer.shadowOpacity = 0.07; t.layer.shadowRadius = 3.0; t.layer.shadowOffset = CGSizeMake(0, 1) }
             t.accessibilityIdentifier = "tile.$k"
             t.addTarget(UIControlEventTouchUpInside) { tileTapped(it) }
             val c = CtlLabel(CGRectMake(12, 8, w - 24, 14), caps[k], 11.0, true, CTL_INK2); c.userInteractionEnabled = false; t.addSubview(c)
@@ -561,7 +580,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     private fun extraTile(t: UIControl, k: String, w: Double) {
         val ch = CtlLabel(CGRectMake(w - 22, 64, 14, 22), "›", 20.0, true, CTL_INK3); ch.userInteractionEnabled = false; ch.textAlignment = NSTextAlignmentCenter; t.addSubview(ch)
         val ln = UIView(CGRectMake(12, 88, w - 24, 3)); ln.backgroundColor = CTL_TINT; ln.layer.cornerRadius = 1.5; ln.hidden = true; ln.userInteractionEnabled = false; t.addSubview(ln); tileLine[k] = ln
-        val d = CtlDashBox(CGRectMake(0, 0, w, 92), CTL_YELLOW); d.radius = 12.0; d.hidden = true; t.addSubview(d); tileDash[k] = d
+        val d = CtlDashBox(CGRectMake(0, 0, w, 92), CTL_YELLOW_FILL); d.radius = 12.0; d.hidden = true; t.addSubview(d); tileDash[k] = d
         val a = CtlLabel(CGRectMake(w - 106, 68, 80, 16), "", 12.0, true, CTL_INK); a.textAlignment = NSTextAlignmentRight; a.userInteractionEnabled = false; a.font = CtlDigits(12.0, true)
         a.hidden = true; t.addSubview(a); tileArrow[k] = a
         t.layer.borderWidth = 1.0; t.layer.borderColor = CTL_LINE.CGColor
@@ -602,17 +621,18 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
             val on = k == sel || (k == "hr" && (sel == "rhythm" || sel == "ecg"))   // ritmo e FC: stesso pannello (anche la morfologia ECG)
             val pend = (k == "hr" && pendingRhythm != null) || TileParams(k).any { pending.containsKey(it) }
             val w = warn[k] == true
-            t.backgroundColor = if (on) CTL_CARD2 else CTL_CARD
+            t.backgroundColor = if (on) CTL_SELECTED else CTL_CARD      // ANDROID (tema chiaro 14/12): CTL_SELECTED = CARD2 nello scuro
             tileLine[k]?.hidden = !on
-            t.layer.borderWidth = if (w && !muted) 2.0 else 1.0
+            t.layer.borderWidth = if (w && !muted) 2.0 else CTL_T(1.0, 0.0)      // chiaro: tessera bianca con l'ombra, filo solo per l'allarme
             t.layer.borderColor = (if (w && !muted) CTL_RED else CTL_LINE).CGColor
             val d = tileDash[k]
-            if (d != null) { d.hidden = !(pend || (w && muted)); d.color = if (pend) CTL_YELLOW else CTL_RED }
+            if (d != null) { d.hidden = !(pend || (w && muted)); d.color = if (pend) CTL_YELLOW_FILL else CTL_RED }
             val cap = tileCap[k]; val base = tileCapText[k] ?: ""
             val ct = if (w && k != "hr") base + (if (k == "exam") " · FUORI NORMA" else " · FUORI LIMITI") else (if (w && pulse) "$base · FUORI LIMITI" else base)
-            if (cap != null) { if (cap.text != ct) cap.text = ct; cap.textColor = if (w) CtlRGB(1.0, 0.62, 0.58) else CTL_INK2 }
+            if (cap != null) { if (cap.text != ct) cap.text = ct; cap.textColor = if (w) CTL_WARN_RED else CTL_INK2 }
             val v = tileValue[k]
-            if (v != null) { val a = if (w && warnPhase) 0.6f else 1f; if (v.alpha != a) UIView.animateWithDuration(0.6) { v.alpha = a } }
+            // 15/12: nel tema chiaro a 0,6 il valore che pulsa sbiadiva sul bianco (verde e viola poco leggibili): lì 0,78
+            if (v != null) { val a = if (w && warnPhase) (if (CtlLight) 0.78f else 0.6f) else 1f; if (v.alpha != a) UIView.animateWithDuration(0.6) { v.alpha = a } }
             // freccia del valore di arrivo
             val arrow = tileArrow[k]
             if (arrow != null) {
@@ -642,7 +662,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val card = CtlCard(CGRectMake(8, LEFTY, LW, LEFTH)); view.addSubview(card)
         leftScroll = CtlScrollView(CGRectMake(0, 0, LW, LEFTH))
         leftScroll.sfTestoLibero = true      // ANDROID (registro tecnico 13/12): nomi di stati, scenari, voci e simulazioni: nel registro solo gli id
-        leftScroll.indicatorStyle = UIScrollViewIndicatorStyleWhite
+        leftScroll.indicatorStyle = CTL_SCROLL_IND
         card.addSubview(leftScroll)
         leftFooter = UIView(CGRectMake(0, LEFTH, LW, 0)); leftFooter.backgroundColor = CTL_CARD
         card.addSubview(leftFooter)
@@ -689,22 +709,23 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         hint.numberOfLines = 3; s.addSubview(hint); sensorHint = hint
         val a = CtlCard(CGRectMake(RX, ay, RW, AH)); view.addSubview(a)
         a.addSubview(CtlLabel(CGRectMake(16, 6, IW, 14), "AZIONI RAPIDE", 10.5, true, CTL_INK2))
-        val qw = (IW - 16) / 3
+        val qw = (IW - 24) / 4      // 15/12: quattro azioni rapide (in più «Movimenti»)
         nibpBtn = CtlButton.buttonWithTitle("NIBP", CtlButtonQuiet, null, CGRectMake(12, 22, qw, 56)) { measureNibp() }
         muteBtn = CtlButton.buttonWithTitle("Silenzia", CtlButtonQuiet, null, CGRectMake(12 + qw + 8, 22, qw, 56)) { toggleMute() }
         touchBtn = CtlButton.buttonWithTitle("Tocco", CtlButtonQuiet, null, CGRectMake(12 + 2 * (qw + 8), 22, qw, 56)) { touchPatient() }
+        moveBtn = CtlButton.buttonWithTitle("Movimenti", CtlButtonQuiet, null, CGRectMake(12 + 3 * (qw + 8), 22, qw, 56)) { movementMenu() }
         a.addSubview(CtlLabel(CGRectMake(16, 84, IW, 14), "RIANIMAZIONE", 10.5, true, CTL_INK2))
         cprBtn = CtlButton.buttonWithTitle("RCP in corso", CtlButtonQuiet, null, CGRectMake(12, 100, (IW - 8) / 2, 70)) { cprTapped() }      // ANDROID (pannello RCP 22/11): era toggleCpr()
         ventBtn = CtlButton.buttonWithTitle("Ventila", CtlButtonQuiet, null, CGRectMake(12 + (IW - 8) / 2 + 8, 100, (IW - 8) / 2, 70)) { ventilate() }
-        val ids = listOf("act.cpr", "act.vent", "act.nibp", "act.mute", "act.touch"); var k = 0
-        val icons = listOf("cpr", "lungs", "gauge", "bell", "tap")       // ANDROID (affordance 22/11, CTL-11): «Silenzia» con la campanella intera
-        for (b in listOf(cprBtn, ventBtn, nibpBtn, muteBtn, touchBtn)) { b.titleLabel.font = UIFont.boldSystemFontOfSize(if (k < 2) 14 else 13); b.accessibilityIdentifier = ids[k]; b.setIcon(icons[k], true); k++; a.addSubview(b) }
-        muteBtn.minFont = 12.0
+        val ids = listOf("act.cpr", "act.vent", "act.nibp", "act.mute", "act.touch", "act.move"); var k = 0
+        val icons = listOf("cpr", "lungs", "gauge", "bell", "tap", "move")       // ANDROID (affordance 22/11, CTL-11): «Silenzia» con la campanella intera
+        for (b in listOf(cprBtn, ventBtn, nibpBtn, muteBtn, touchBtn, moveBtn)) { b.titleLabel.font = UIFont.boldSystemFontOfSize(if (k < 2) 14 else 13); b.accessibilityIdentifier = ids[k]; b.setIcon(icons[k], true); k++; a.addSubview(b) }
+        muteBtn.minFont = 10.5; moveBtn.minFont = 10.5; moveBtn.maxLines = 1
         // Layout, Sala e pannello allarmi: i tasti esistono ancora (il resto del codice ne aggiorna titolo e stato) ma non sono più
         // nel pannello: si aprono dal menu del tasto «Monitor» (monitorMenu)
         layoutBtn = CtlButton.buttonWithTitle("Layout del monitor", CtlButtonTinted, CTL_TINT, CGRectMake(0, 0, 10, 10)) { layoutMenu() }
         salaBtn = CtlButton.buttonWithTitle("Sala", CtlButtonQuiet, null, CGRectMake(0, 0, 10, 10)) { openSala() }
-        moreBtn = CtlButton.buttonWithTitle("Allarmi, audio, movimenti", CtlButtonQuiet, null, CGRectMake(0, 0, 10, 10)) { openMonitorPanel() }
+        moreBtn = CtlButton.buttonWithTitle("Allarmi e audio", CtlButtonQuiet, null, CGRectMake(0, 0, 10, 10)) { openMonitorPanel() }
     }
 
     // ANDROID (dispositivi 29/11): scheda dei dispositivi, QUATTRO colonne uguali separate da una linea sottile. In ogni colonna il
@@ -714,12 +735,12 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val body = UIView(CGRectMake(x, y, 22, 12)); body.layer.borderColor = CTL_INK2.CGColor; body.layer.borderWidth = 1.2; body.layer.cornerRadius = 3.0; parent.addSubview(body)
         if (tip) { val t = UIView(CGRectMake(x + 22.5, y + 3.5, 2, 5)); t.backgroundColor = CTL_INK2; parent.addSubview(t) }
         val fill = UIView(CGRectMake(2, 2, 18, 8)); fill.backgroundColor = CTL_GREEN; fill.layer.cornerRadius = 1.5; body.addSubview(fill)
-        val bolt = CtlLabel(CGRectMake(0, -1, 22, 14), "⚡︎", 9.5, true, CtlRGB(0.05, 0.07, 0.09)); bolt.textAlignment = NSTextAlignmentCenter; bolt.hidden = true; body.addSubview(bolt)
+        val bolt = CtlLabel(CGRectMake(0, -1, 22, 14), "⚡︎", 11.0, true, UIColor.whiteColor); bolt.textAlignment = NSTextAlignmentCenter; bolt.hidden = true; body.addSubview(bolt)
         return Triple(body, fill, bolt)
     }
     private fun buildDevices(s: UIView, DW: Double) {
         val cw = DW / 4; val pad = 10.0; val ty = 7.0; val vy = 24.0
-        for (i in 1..3) { val d = UIView(CGRectMake(cw * i, 9, 1, DEVH - 18)); d.backgroundColor = UIColor.colorWithWhite(1, 0.08); d.userInteractionEnabled = false; s.addSubview(d) }
+        for (i in 1..3) { val d = UIView(CGRectMake(cw * i, 9, 1, DEVH - 18)); d.backgroundColor = CTL_HAIR(0.08); d.userInteractionEnabled = false; s.addSubview(d) }      // ANDROID (tema chiaro 14/12): gettoni
         for ((i, t) in listOf("CONTROLLER", "MONITOR", "VOLUME", "SEGNALE").withIndex()) {
             val l = CtlLabel(CGRectMake(cw * i + pad, ty, cw - pad - 2, 13), t, 9.5, true, CTL_INK3); s.addSubview(l)
         }
@@ -730,12 +751,17 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         monBatt = value(1)
         volIcon = UIImageView(CGRectMake(2 * cw + pad + 1, vy - 4, 20, 20)); volIcon.userInteractionEnabled = false; s.addSubview(volIcon)
         volText = value(2)
+        volText.frame = CGRectMake(volText.frame.x, volText.frame.y, volText.frame.size.width - 11, volText.frame.size.height); volText.adjustsFontSizeToFitWidth = true; volText.minimumScaleFactor = 0.75      // 15/12: «Muto» non tocca più la freccia ›
         // ANDROID (dispositivi 29/11, richiesta dell'utente): un tocco sulla colonna VOLUME apre «Allarmi, audio, movimenti», che ha
         // in cima «Volume generale» e «Volume del tablet monitor» con − e +; un secondo tocco torna al pannello di prima
         val chev = CtlLabel(CGRectMake(3 * cw - 13, vy - 3, 10, 18), "›", 13.0, true, CTL_INK3); chev.userInteractionEnabled = false; s.addSubview(chev)
         val volBtn = UIButton(CGRectMake(2 * cw + 1, 0, cw - 1, DEVH)); volBtn.accessibilityIdentifier = "dev.volume"
         volBtn.addTarget(UIControlEventTouchUpInside) { if (sel == "monitor") { sel = "hr" } else openMonitorPanel(); refresh() }
         s.addSubview(volBtn)
+        // 15/12 (richiesta dell'utente): un tocco sulla colonna SEGNALE apre «Controlla il collegamento»
+        val sigBtn = UIButton(CGRectMake(3 * cw + 1, 0, cw - 1, DEVH)); sigBtn.accessibilityIdentifier = "dev.signal"
+        sigBtn.addTarget(UIControlEventTouchUpInside) { CtlAssistente.attuale?.apri() }
+        s.addSubview(sigBtn)
         // 4 tacche: verde 3–4, arancione 2 (o collegamento lento), rosso 1; spente = non collegati
         sigBars = (0 until 4).map { i ->
             val h = 3.0 + 3.0 * i
@@ -750,7 +776,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         // ANDROID (affordance 22/11, CTL-06 / CTL-16): il timer è un tasto vero («menu di regia ⋯»: azzera il timer, azzera lo
         // scenario), non più un'area invisibile; «Azzera lo scenario» esce dal menu del collegamento al monitor
         val clockCard = UIView(CGRectMake(6, 6, 108, 52)); clockCard.backgroundColor = CTL_CARD2; clockCard.layer.cornerRadius = 10.0
-        clockCard.layer.borderWidth = 1.0; clockCard.layer.borderColor = UIColor.colorWithWhite(1, 0.08).CGColor; clockCard.userInteractionEnabled = false; bar.addSubview(clockCard)
+        clockCard.layer.borderWidth = 1.0; clockCard.layer.borderColor = CTL_HAIR(0.08).CGColor; clockCard.userInteractionEnabled = false; bar.addSubview(clockCard)
         clock = CtlLabel(CGRectMake(14, 6, 86, 34), "00:00", 28.0, true, CTL_INK); clock.font = CtlDigits(28.0, true); bar.addSubview(clock)
         val dots = UIImageView(CGRectMake(96, 12, 14, 14)); dots.image = CtlIcon("more", 14.0, CTL_INK2); dots.userInteractionEnabled = false; bar.addSubview(dots)
         val cz = CtlLabel(CGRectMake(14, 40, 96, 14), "TIMER · menu", 10.0, true, CTL_TINT); bar.addSubview(cz); clockSub = cz
@@ -797,12 +823,13 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         cancelBtn.titleLabel.font = UIFont.boldSystemFontOfSize(14); cancelBtn.maxLines = 2; cancelBtn.accessibilityIdentifier = "bar.cancel"; bar.addSubview(cancelBtn)
         // il grande tasto giallo: compare appena c'è qualcosa in attesa, con il numero delle modifiche
         applyBtn = CtlButton.buttonWithTitle("Applica", CtlButtonFilled, CTL_YELLOW, CGRectMake(BW - 136 - 10 - 80 - 8 - 140, 6, 140, 52)) { applyPending() }
-        applyBtn.titleLabel.font = UIFont.boldSystemFontOfSize(18); applyBtn.setTitleColor(CtlRGB(0.10, 0.08, 0.0), UIControlStateNormal)
+        applyBtn.titleLabel.font = UIFont.boldSystemFontOfSize(18); applyBtn.setTitleColor(CTL_ON_WARN, UIControlStateNormal)
         applyBtn.accessibilityIdentifier = "bar.apply"; applyBtn.maxLines = 1; bar.addSubview(applyBtn)
         // un altro controller sta comandando: al posto della barra di regia
-        busyBar = CtlCard(CGRectMake(8, BARY, BW, BARH)); busyBar.backgroundColor = CtlRGB(0.28, 0.19, 0.03); busyBar.hidden = true
+        busyBar = CtlCard(CGRectMake(8, BARY, BW, BARH)); busyBar.backgroundColor = CTL_OBS_BG;      // ANDROID (tema chiaro 14/12): gettoni
+        busyBar.hidden = true
         busyBar.layer.borderWidth = 1.0; busyBar.layer.borderColor = CTL_AMBER.colorWithAlphaComponent(0.6).CGColor
-        busyText = CtlLabel(CGRectMake(18, 0, BW - 260, BARH), "", 16.0, true, CtlRGB(1.0, 0.85, 0.5)); busyText.numberOfLines = 2; busyBar.addSubview(busyText)
+        busyText = CtlLabel(CGRectMake(18, 0, BW - 260, BARH), "", 16.0, true, CTL_OBS_INK); busyText.numberOfLines = 2; busyBar.addSubview(busyText)
         val take = CtlButton.buttonWithTitle("Prendi il comando", CtlButtonFilled, CTL_ORANGE, CGRectMake(BW - 220, 8, 204, 48)) { takeControl() }
         take.accessibilityIdentifier = "busy.take"; take.maxLines = 1; busyBar.addSubview(take); takeBtn = take
         view.addSubview(busyBar)
@@ -810,7 +837,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         // quelli dell'ultima lettura) e al posto della barra una fascia dice «Ricollegamento a … 8 s» e quanti comandi aspettano;
         // i comandi toccati intanto vanno in coda e partono da soli al rientro. Se un comando scade senza arrivare la fascia
         // diventa rossa: «NON ARRIVATI: …», finché l'istruttore non tocca «Ho visto».
-        staleCover = UIView(CGRectMake(0, 0, W, BARY - 4)); staleCover.backgroundColor = UIColor.colorWithWhite(0, 0.38)
+        staleCover = UIView(CGRectMake(0, 0, W, BARY - 4)); staleCover.backgroundColor = CTL_SCRIM(0.38)
         staleCover.userInteractionEnabled = false; staleCover.hidden = true; view.addSubview(staleCover)
         // ANDROID (funzioni 21/11, audit «Rimasti aperti»): la fascia del ricollegamento sta IN ALTO, sopra le tessere (che mostrano
         // valori vecchi): la barra in basso (Pausa, timer, Subito/Prepara, FINE SCENARIO) resta raggiungibile; i comandi vanno in coda.
@@ -822,10 +849,10 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         view.addSubview(linkBar)
         // ANDROID (funzioni 21/11, audit «Rimasti aperti»): in sola osservazione i comandi non devono sembrare attivi. Un velo che
         // prende i tocchi copre la regia e spiega perché; resta aperto il piano di debriefing (solo lettura).
-        obsCover = UIView(CGRectMake(0, 0, W, 700)); obsCover.backgroundColor = UIColor.colorWithWhite(0, 0.55); obsCover.hidden = true
+        obsCover = UIView(CGRectMake(0, 0, W, 700)); obsCover.backgroundColor = CTL_SCRIM(0.55); obsCover.hidden = true
         obsCover.accessibilityIdentifier = "obs.cover"
         val ob = CtlCard(CGRectMake((W - 560) / 2, 270, 560, 150)); ob.layer.borderWidth = 1.5; ob.layer.borderColor = CTL_ORANGE.CGColor; obsCover.addSubview(ob)
-        obsText = CtlLabel(CGRectMake(20, 12, 520, 70), "", 16.0, true, CtlRGB(1.0, 0.85, 0.5)); obsText.numberOfLines = 3; obsText.adjustsFontSizeToFitWidth = true; obsText.minimumScaleFactor = 0.8; ob.addSubview(obsText)
+        obsText = CtlLabel(CGRectMake(20, 12, 520, 70), "", 16.0, true, CTL_OBS_INK); obsText.numberOfLines = 3; obsText.adjustsFontSizeToFitWidth = true; obsText.minimumScaleFactor = 0.8; ob.addSubview(obsText)
         val od = CtlButton.buttonWithTitle("Apri il piano di debriefing", CtlButtonQuiet, null, CGRectMake(20, 92, 520, 44)) { openDebrief(false) }
         od.titleLabel.font = UIFont.boldSystemFontOfSize(14); od.maxLines = 1; od.accessibilityIdentifier = "obs.debrief"; ob.addSubview(od)
         view.addSubview(obsCover)
@@ -888,20 +915,20 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         // monitor), ⓘ azzurro (avviso); senza messaggi, con modifiche preparate, l'elenco IN ATTESA in un riquadro tratteggiato giallo
         var kind = ""
         if (!lm.isNullOrEmpty() && CACurrentMediaTime() - m.lastMessageAt < 8) { msg.text = lm; msg.textColor = CTL_RED; kind = "err" }
-        else if (flash != null && CACurrentMediaTime() < flashUntil) { msg.text = flash; msg.textColor = if (flashKind == "info") CtlRGB(0.62, 0.82, 1.0) else CTL_GREEN; kind = flashKind }
+        else if (flash != null && CACurrentMediaTime() < flashUntil) { msg.text = flash; msg.textColor = if (flashKind == "info") CTL_INFO_MSG else CTL_GREEN; kind = flashKind }
         else if (pendingCount() > 0) {
             msg.text = fmt("IN ATTESA (%d): %s — partono insieme con «Applica» in %s", pendingCount(), pendingSummary(), Dur(prepSec))
-            msg.textColor = CtlRGB(1.0, 0.9, 0.55); kind = "pend"
+            msg.textColor = CTL_WARN_INK3; kind = "pend"
         }
         else { msg.text = "" }
         if (::msgBox.isInitialized) {
             msgBox.hidden = kind.isEmpty()
             val c = when (kind) { "err" -> CTL_RED; "ok" -> CTL_GREEN; "pend" -> CTL_YELLOW; else -> CTL_TINT }
-            msgBox.backgroundColor = if (kind == "pend") CtlRGB(0.16, 0.14, 0.03) else c.colorWithAlphaComponent(0.13)
+            msgBox.backgroundColor = if (kind == "pend") CTL_WARN_MSG else CtlTintBg(c, 0.13, 0.10)      // ANDROID (tema chiaro 14/12): gettoni
             msgBox.layer.borderColor = (if (kind == "pend") UIColor.clearColor else c.colorWithAlphaComponent(0.55)).CGColor
             msgDash.hidden = kind != "pend"
             msgIcon.text = when (kind) { "err" -> "✕"; "ok" -> "✓"; "info" -> "i"; else -> "" }
-            msgIcon.textColor = c
+            msgIcon.textColor = CtlTintInk(c, 0.10)
             val mx = if (kind == "pend") 14.0 else 40.0
             if (msg.frame.x != mx) msg.frame = CGRectMake(mx, 0, msgBox.bounds.width - mx - 12, msgBox.bounds.height)
             center.bringSubviewToFront(msgBox)
@@ -996,7 +1023,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
             }
             if (m.state != null) ecg12Seen = seq
         }
-        tileRhythm.textColor = if (pulse) CTL_INK else CtlRGB(1.0, 0.62, 0.58)
+        tileRhythm.textColor = if (pulse) CTL_INK else CTL_WARN_RED
         tileSub["hr"]!!.textColor = if (pulse) CTL_INK2 else CTL_RED
         tileValue["bp"]!!.text = fmt("%s/%s", Num(st["systolic_mmhg"], 0), Num(st["diastolic_mmhg"], 0))
         val bp = ArrayList<String>()
@@ -1057,7 +1084,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val cpr = BoolOf(st["cpr_active"])
         // ANDROID (affordance 22/11, CTL-12): «in corso» = verde pieno con ● e la parola di stato (l'arancione resta alla terapia
         // elettrica e alle cose armate); testo scuro sul verde (CTL-09)
-        cprBtn.setStyle(if (cpr) CtlButtonFilled else CtlButtonQuiet, CTL_GREEN)
+        cprBtn.setStyle(if (cpr) CtlButtonChosen else CtlButtonQuiet, CTL_GREEN)      // ANDROID (tema chiaro 14/12): scelta (Chosen: nello scuro piena come prima, nel chiaro tinta con il filo)
         // ANDROID (audit 21/11, ANALISI_ESPERTO § 2): «RCP in corso» a RCP ferma era ambiguo: ora dice che cosa fa il tocco
         // ANDROID (pannello RCP 22/11): con la RCP in corso il tocco non la ferma più: apre «Come vedi l'RCP?»
         // ANDROID (affordance 22/11, CTL-14): testo più corto, così non scende sotto i 13 pt
@@ -1068,11 +1095,19 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val mute = IntOf(st["alarms_muted_remaining_s"])
         // ANDROID (affordance 22/11, CTL-11): da silenziato il tasto dice lo STATO («SILENZIATI 17 s», ambra pieno, testo scuro);
         // non silenziato dice l'azione («Silenzia» con la campanella intera)
-        muteBtn.setStyle(if (mute > 0) CtlButtonFilled else CtlButtonQuiet, CTL_AMBER)
+        muteBtn.setStyle(if (mute > 0) CtlButtonChosen else CtlButtonQuiet, CTL_AMBER)      // ANDROID (tema chiaro 14/12): Chosen
         val mt = if (mute > 0) fmt("SILENZIATI\n%d s", mute) else "Silenzia"
         if (muteBtn.titleForState(UIControlStateNormal) != mt) muteBtn.setTitle(mt, UIControlStateNormal)
         if ((mute > 0) != muteShown) { muteShown = mute > 0; muteBtn.maxLines = if (mute > 0) 2 else 1; muteBtn.setIcon(if (mute > 0) null else "bell", true) }
         val measuring = st["nibp_status"] == "measuring"
+        // 15/12: «Movimenti» acceso (ambra) quando il paziente si muove o l'ambulanza è in movimento, con il nome di che cosa
+        run {
+            val pm = (st["patient_motion"] as? String) ?: "off"; val veh = BoolOf(st["vehicle_motion"])
+            val on = pm != "off" || veh
+            moveBtn.setStyle(if (on) CtlButtonChosen else CtlButtonQuiet, CTL_AMBER)
+            val t = if (veh && pm != "off") "Paz. + amb." else if (veh) "Ambulanza" else if (pm == "light") "Lievi" else if (pm == "strong") "Marcati" else "Movimenti"
+            if (moveBtn.titleForState(UIControlStateNormal) != t) moveBtn.setTitle(t, UIControlStateNormal)
+        }
         // ventilazioni: attive con l'RCP in corso o in apnea (il paziente non respira da solo)
         val vm = BoolOf(st["ventilation_manual"]); val br = IntOf(st["breaths_last_min"])
         if (ventBtn.isEnabled != vm) ventBtn.isEnabled = vm
@@ -1084,18 +1119,20 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val (lvl, chg) = battCache
         val bt = if (lvl < 0) "—" else fmt("%d%%", lround(lvl * 100))      // ANDROID (dispositivi 29/11): in carica = fulmine dentro la pila
         battBolt.hidden = !chg
+        battBolt.textColor = if (lvl >= 0.6) UIColor.whiteColor else CTL_INK      // 15/12: sotto il 60 % il fulmine sta sul fondo della pila, non sul verde: bianco nel tema chiaro non si vedeva
         if (batt.text != bt) batt.text = bt
         val bc = if (lvl >= 0 && lvl < 0.2 && !chg) CTL_RED else (if (lvl >= 0 && lvl < 0.4 && !chg) CTL_ORANGE else CTL_GREEN)
-        battFill.backgroundColor = bc; batt.textColor = if (bc === CTL_GREEN) CTL_INK else bc
+        battFill.backgroundColor = bc; batt.textColor = if (bc == CTL_GREEN) CTL_INK else bc
         battFill.frame = CGRectMake(2, 2, 18 * max(0.08, if (lvl < 0) 1.0 else lvl), 8)
         // ANDROID (dispositivi 29/11): batteria del tablet monitor (la dice il monitor a ogni lettura)
         val mtab = m.monitorTablet; val mb = (mtab?.get("battery") as? Number)?.toInt(); val mc = mtab?.get("charging") == true
         val mtx = if (mb == null) "—" else fmt("%d%%", mb)
         monBolt.hidden = !(mc && mb != null)
+        monBolt.textColor = if ((mb ?: 0) >= 60) UIColor.whiteColor else CTL_INK
         if (monBatt.text != mtx) monBatt.text = mtx
         val mcol = if (mb == null) CTL_INK3 else if (mb < 20 && !mc) CTL_RED else (if (mb < 40 && !mc) CTL_ORANGE else CTL_GREEN)
-        monFill.backgroundColor = if (mb == null) UIColor.colorWithWhite(1, 0.15) else mcol
-        monBatt.textColor = if (mcol === CTL_GREEN) CTL_INK else mcol
+        monFill.backgroundColor = if (mb == null) CTL_HAIR(0.15) else mcol
+        monBatt.textColor = if (mcol == CTL_GREEN) CTL_INK else mcol
         monFill.frame = CGRectMake(2, 2, 18 * max(0.08, if (mb == null) 1.0 else mb / 100.0), 8)
         // volume: dallo STATO del monitor (cambia subito al comando e viene riletto dal monitor ogni secondo); il campo "tablet"
         // (riletto dal monitor solo ogni 10 s, va bene per la batteria) resta di riserva. Prima il numero arrivava fino a 10 s dopo.
@@ -1107,11 +1144,11 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val vtx = if (mv == null) "—" else if (muto) "Muto" else fmt("%d%%", mv)
         if (volText.text != vtx) volText.text = vtx
         val vcol = if (mv == null) CTL_INK3 else if (muto) CTL_RED else (if (mv < 30) CTL_ORANGE else CTL_GREEN)
-        volText.textColor = if (vcol === CTL_GREEN) CTL_INK else vcol
+        volText.textColor = if (vcol == CTL_GREEN) CTL_INK else vcol
         // icona: altoparlante barrato se muto, altrimenti con 0, 1 o 2 onde secondo il livello (ridisegnata solo quando cambia)
         val vname = if (mv == null) "speaker.0" else if (muto) "speaker.slash" else if (mv < 34) "speaker.0" else if (mv < 67) "speaker.1" else "speaker.2"
-        val vkey = vname + (if (mv == null) "?" else if (vcol === CTL_GREEN) "n" else if (vcol === CTL_ORANGE) "o" else "r")
-        if (vkey != volKey) { volKey = vkey; volIcon.image = CtlIcon(vname, 20.0, if (mv == null) CTL_INK3 else if (vcol === CTL_GREEN) CTL_INK2 else vcol) }
+        val vkey = vname + (if (mv == null) "?" else if (vcol == CTL_GREEN) "n" else if (vcol == CTL_ORANGE) "o" else "r")
+        if (vkey != volKey) { volKey = vkey; volIcon.image = CtlIcon(vname, 20.0, if (mv == null) CTL_INK3 else if (vcol == CTL_GREEN) CTL_INK2 else vcol) }
         // ANDROID (segnale 29/11): tacche del collegamento, rilette ogni 2 s
         if (CACurrentMediaTime() - sigAt > 2) {
             sigAt = CACurrentMediaTime()
@@ -1121,9 +1158,9 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
             if (key != sigShown) {
                 sigShown = key
                 val on = if (n >= 3 && !slow) CTL_GREEN else (if (n >= 2) CTL_ORANGE else CTL_RED)
-                for ((i, b) in sigBars.withIndex()) b.backgroundColor = if (i < n) on else UIColor.colorWithWhite(1, 0.15)
+                for ((i, b) in sigBars.withIndex()) b.backgroundColor = if (i < n) on else CTL_HAIR(0.15)
                 sigText.text = if (n == 0) "—" else if (slow) "Lento" else when (n) { 4 -> "Ottimo"; 3 -> "Buono"; 2 -> "Limite"; else -> "Debole" }
-                sigText.textColor = if (n == 0) CTL_INK3 else if (on === CTL_GREEN) CTL_INK else on
+                sigText.textColor = if (n == 0) CTL_INK3 else if (on == CTL_GREEN) CTL_INK else on
             }
         }
         val nt = if (measuring) "In misura" else "NIBP"
@@ -1171,7 +1208,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val cnt = if (canRestore) fmt("Ripristina (%d)", discarded!!.first.size + (if (discarded!!.second != null) 1 else 0) + (if (discardedMorph != null) 1 else 0)) else (if (cArmed) "Conferma\nscarta" else fmt("Scarta (%d)", n))
         if (cancelBtn.titleForState(UIControlStateNormal) != cnt) cancelBtn.setTitle(cnt, UIControlStateNormal)
         cancelBtn.setStyle(if (cArmed) CtlButtonFilled else (if (canRestore) CtlButtonTinted else CtlButtonQuiet), if (cArmed) CTL_ORANGE else CTL_TINT)
-        bar.backgroundColor = if (n != 0) CtlRGB(0.20, 0.17, 0.03) else CTL_CARD
+        bar.backgroundColor = if (n != 0) CTL_WARN_BAR else CTL_CARD      // ANDROID (tema chiaro 14/12): gettoni
         bar.layer.borderWidth = if (n != 0) 1.5 else 1.0; bar.layer.borderColor = (if (n != 0) CTL_YELLOW else CTL_LINE).CGColor
         val px = layoutBarGroup(n)                         // ANDROID (storia sim 22/11): gruppo Subito/Prepara sempre al centro
         val run = m.scenario; val scenOn = BoolOf(run?.get("active"))
@@ -1286,12 +1323,13 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val key = fmt("%b/%d", prepare, di)
         if (key == choiceKey) return
         choiceKey = key
-        val dark = CtlRGB(0.10, 0.08, 0.0)
+        val dark = CTL_ON_WARN
+        // ANDROID (tema chiaro 14/12): scelta = Chosen (nello scuro piena come prima; nel chiaro tinta con il filo, le altre senza filo)
         fun paint(b: CtlButton, on: Boolean, c: UIColor, darkInk: Boolean) {
-            b.setStyle(if (on) CtlButtonFilled else CtlButtonQuiet, c)
-            b.setTitleColor(if (on) (if (darkInk) dark else UIColor.whiteColor) else CTL_INK, UIControlStateNormal)
-            b.layer.borderWidth = if (on) 0.0 else 1.5
-            b.layer.borderColor = c.colorWithAlphaComponent(0.8).CGColor
+            b.setStyle(if (on) CtlButtonChosen else CtlButtonQuiet, c)
+            b.setTitleInk(if (on) (if (darkInk) dark else UIColor.whiteColor) else CTL_INK)
+            b.layer.borderWidth = if (CtlLight) (if (on) 1.5 else 0.0) else (if (on) 0.0 else 1.5)
+            b.layer.borderColor = (if (c == CTL_YELLOW) CTL_YELLOW_FILL else c).colorWithAlphaComponent(0.8).CGColor
         }
         paint(modeBtns[0], !prepare, CTL_TINT, false)
         paint(modeBtns[1], prepare, CTL_YELLOW, true)
@@ -1304,7 +1342,9 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val lost = m.lost
         // la fascia rossa nasconde pausa e timer: resta 20 s (o fino a «Ho visto»), poi l'avviso resta solo nel registro dell'app
         if (lost.isNotEmpty() && !rec && CACurrentMediaTime() - m.lostAt > 20) { m.clearLost(); return }
-        val show = rec || lost.isNotEmpty()
+        // ANDROID (rete robusta 14/12): monitor lento ma non caduto: fascia gialla leggera «in invio…», mai «non collegato»
+        val sending = if (!rec && lost.isEmpty() && m.stage == CtlStageReady) m.inInvio else 0
+        val show = rec || lost.isNotEmpty() || sending > 0
         staleCover.hidden = !rec
         linkBar.hidden = !show
         // ANDROID (funzioni 21/11): la fascia sta in alto; la barra resta (prima la sostituiva e la pausa non si raggiungeva)
@@ -1325,12 +1365,17 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
                 if (q > 0) fmt("\n%d %s in coda: partono appena il monitor risponde", q, if (q == 1) "comando" else "comandi")
                 else "\nI valori qui sono quelli dell'ultima lettura") + "\nPausa, timer e FINE SCENARIO in basso restano a disposizione"
             linkText.textColor = CTL_YELLOW
-            linkBar.backgroundColor = CtlRGB(0.22, 0.18, 0.03); linkBar.layer.borderColor = CTL_YELLOW.CGColor
+            linkBar.backgroundColor = CTL_WARN_LINK; linkBar.layer.borderColor = CTL_YELLOW_FILL.CGColor      // ANDROID (tema chiaro 14/12): gettoni
             if (linkBtn.titleForState(UIControlStateNormal) != "Scegli un altro monitor") linkBtn.setTitle("Scegli un altro monitor", UIControlStateNormal)
+        } else if (sending > 0) {
+            linkText.text = fmt("In invio al monitor… %d %s senza conferma\nRisposte lente: il monitor è collegato, partono da soli (non ripeterli)", sending, if (sending == 1) "comando" else "comandi")
+            linkText.textColor = CTL_YELLOW
+            linkBar.backgroundColor = CTL_T(CtlRGB(0.16, 0.14, 0.04), CTL_WARN_LIGHT_BG); linkBar.layer.borderColor = CTL_YELLOW_FILL.CGColor
+            if (linkBtn.titleForState(UIControlStateNormal) != "Ho visto") linkBtn.setTitle("Ho visto", UIControlStateNormal)
         } else {
             linkText.text = fmt("NON ARRIVATI al monitor: %s\nRifalli se servono ancora.", lost.joinToString(" · "))
-            linkText.textColor = CtlRGB(1.0, 0.75, 0.72)
-            linkBar.backgroundColor = CtlRGB(0.30, 0.06, 0.05); linkBar.layer.borderColor = CTL_RED.CGColor
+            linkText.textColor = CTL_ERR_INK
+            linkBar.backgroundColor = CTL_ERR_BG; linkBar.layer.borderColor = CTL_RED.CGColor
             if (linkBtn.titleForState(UIControlStateNormal) != "Ho visto") linkBtn.setTitle("Ho visto", UIControlStateNormal)
         }
     }
@@ -1360,6 +1405,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     }
     private fun switchDaeMode(dae: Boolean) {
         daePending = null
+        val was = daeMode
         daeMode = dae
         // tessere: solo «Ritmo · FC» e «Terapia elettrica», larghe metà schermo ciascuna
         val keys = if (dae) listOf("hr", "defib") else TileOrder()
@@ -1397,7 +1443,9 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         if (dae) sel = "defib" else if (sel == "defib") sel = "hr"
         edBuilt = null
         edBuilt = null                                    // il pannello «Terapia elettrica» diventa «DAE» e viceversa
-        flash(if (dae) "Regia DAE: sul monitor c'è un DAE" else "Regia completa: sul monitor c'è un monitor")
+        // 15/12: l'avviso solo a un cambio vero (o all'avvio con un DAE): prima «Regia completa: sul monitor c'è un monitor»
+        // compariva a ogni avvio e a ogni cambio di tema (regia ricostruita), senza che fosse cambiato nulla
+        if (was != null || (dae && from == null)) flash(if (dae) "Regia DAE: sul monitor c'è un DAE" else "Regia completa: sul monitor c'è un monitor")
     }
 
     // MARK: - Tessere e pannello centrale
@@ -1450,11 +1498,11 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         if (kind == null) return
         // ANDROID (trasmissione 12D 22/11): l'avviso della trasmissione è azzurro (informazione), gli altri gialli come prima
         val tx = kind == "tx12"
-        noticeBox.backgroundColor = if (tx) CtlRGB(0.03, 0.15, 0.28) else CtlRGB(0.24, 0.17, 0.02)
-        noticeBox.layer.borderColor = (if (tx) CTL_TINT else CTL_YELLOW).CGColor
-        noticeText.textColor = if (tx) CtlRGB(0.78, 0.90, 1.0) else CtlRGB(1.0, 0.9, 0.6)
+        noticeBox.backgroundColor = if (tx) CTL_INFO_BG2 else CTL_WARN_BG      // ANDROID (tema chiaro 14/12): gettoni
+        noticeBox.layer.borderColor = (if (tx) CTL_TINT else CTL_YELLOW_FILL).CGColor
+        noticeText.textColor = if (tx) CTL_INFO_INK else CTL_WARN_INK
         noticeBtn.setStyle(CtlButtonFilled, if (tx) CTL_TINT else CTL_YELLOW)
-        noticeBtn.setTitleColor(if (tx) UIColor.whiteColor else CtlRGB(0.10, 0.08, 0.0), UIControlStateNormal)
+        noticeBtn.setTitleColor(if (tx) UIColor.whiteColor else CTL_ON_WARN, UIControlStateNormal)
         noticeBox.frame = CGRectMake(8, if (outcome != null) 262.0 else 6.0, center.bounds.width - 16, 72)
         if (noticeText.text != text) noticeText.text = text
         if (noticeBtn.titleForState(UIControlStateNormal) != btn) noticeBtn.setTitle(btn, UIControlStateNormal)
@@ -1556,7 +1604,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         onsetBand = null; onsetTitleL = null; onsetTextL = null; onsetBar = null; onsetSkipBtn = null; vfRow = null; vfBtns.clear(); vfInfo1 = null; vfInfo2 = null   // ANDROID (insorgenza 22/11)
         var quickY = -1.0
         val W = edBody.bounds.width
-        val titles = mapOf("rhythm" to "Ritmo e frequenza", "hr" to "Ritmo e frequenza", "bp" to "Pressione arteriosa", "spo2" to "Saturazione", "resp" to "Respiro", "exam" to "Esame clinico")
+        val titles = mapOf("rhythm" to "Ritmo e frequenza", "hr" to "Ritmo e frequenza", "bp" to "Pressione arteriosa", "spo2" to "Saturazione", "resp" to "Respiro/Ventilazione", "exam" to "Esame clinico")
         val heart = sel == "rhythm" || sel == "hr"
         updaters.clear()
         if (sel == "defib" || sel == "monitor") { buildSettings(); edBuilt = sel; return }
@@ -1586,6 +1634,17 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
                 nb.onTap = { sel = "ecg"; refresh() }
                 edBody.addSubview(nb); ecgNavBtn = nb
             }
+            // 15/12 (riordino, richiesta dell'utente): le funzioni avanzate di ogni parametro si aprono dalla SUA tessera: PA → linea
+            // arteriosa, PVC e PPV; Respiro/Ventilazione → ventilatore e pallone; TEMP → temperatura centrale. Stessa riga di
+            // navigazione della morfologia ECG (contorno azzurro e «›»), con lo stato di adesso.
+            fun navBar(by: Double, id: String, page: Int, text: () -> String) {
+                val nb = CtlButton.buttonWithTitle("", CtlButtonQuiet, null, CGRectMake(0, by, W, 40), null)
+                nb.titleLabel.font = UIFont.boldSystemFontOfSize(14); nb.maxLines = 1; nb.minFont = 11.0; nb.accessibilityIdentifier = id
+                nb.layer.borderColor = CTL_TINT.colorWithAlphaComponent(0.55).CGColor
+                nb.onTap = { fxPanel.open(view, page); refresh() }
+                edBody.addSubview(nb)
+                updaters.add { val t = text() + "  ·  Modifica ›"; if (nb.titleForState(UIControlStateNormal) != t) nb.setTitle(t, UIControlStateNormal) }
+            }
             for (k in keys) {
                 val d = PDef(k)
                 // ANDROID (righello a zone 22/11): nome e valore, tasti rapidi «nome / valore», righello a zone fra − e +
@@ -1608,6 +1667,10 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
                 val ni = CtlLabel(CGRectMake(14, 0, W - 180, 64), "", 14.0, false, CTL_INK); ni.numberOfLines = 3; box.addSubview(ni); nibpInfo = ni
                 val mb = CtlButton.buttonWithTitle("Misura ora", CtlButtonFilled, CTL_TINT, CGRectMake(W - 150, 8, 138, 48)) { measureNibp(it) }
                 mb.accessibilityIdentifier = "bp.measure"; box.addSubview(mb)
+                navBar(y + 72, "bp.adv", 10) {
+                    val sn = m.state?.get("sensors") as? Map<*, *>
+                    "Linea arteriosa " + (if (sn?.get("art") == true) "collegata" else "non collegata") + ", PVC " + (if (sn?.get("cvp") == true) "collegata" else "non collegata") + ", PPV"
+                }
             }
             if (heart) {                 // ritmo e frequenza vanno insieme: sotto la FC la scelta del ritmo
                 if (keys.isEmpty()) { ecgBar(0.0); y = 44.0 }
@@ -1629,6 +1692,13 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
                 // resta); nella regia DAE (senza la riga della FC) sotto i ritmi
                 if (quickY >= 0) buildVfRow(0.0, quickY, W, 44.0) else buildVfRow(0.0, top + 2 * lab + 4 * (bh + 6) + 6, W, 48.0)
             }
+            if (sel == "resp") navBar(y, "resp.adv", 11) {
+                val w = m.state?.get("ventilation") as? Map<*, *>
+                "Ventilazione: " + when (w?.get("mode")) {
+                    "ventilator" -> if (w["disconnected"] == true) "ventilatore SCOLLEGATO" else "ventilatore " + ((w["rate_rpm"] as? Number)?.toInt() ?: 12) + "/min"
+                    "bag" -> "pallone"
+                    else -> "respiro spontaneo" }
+            }
             if (sel == "exam") {      // il partecipante chiede il refill a voce: lo fai misurare tu
                 val box = UIView(CGRectMake(0, y, W, 62)); box.backgroundColor = CTL_CARD2; box.layer.cornerRadius = 10.0; edBody.addSubview(box)
                 box.addSubview(CtlLabel(CGRectMake(14, 8, W - 210, 22), "Refill chiesto a voce?", 16.0, false, CTL_INK))
@@ -1636,6 +1706,10 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
                 val b = CtlButton.buttonWithTitle("Fai valutare", CtlButtonFilled, CTL_TEMP, CGRectMake(W - 184, 10, 172, 42)) { assessCrt() }
                 b.titleLabel.font = UIFont.boldSystemFontOfSize(15); b.maxLines = 1; b.accessibilityIdentifier = "exam.assess"; box.addSubview(b)
                 y += 70
+                navBar(y, "exam.adv", 12) {
+                    val on = (m.state?.get("sensors") as? Map<*, *>)?.get("temp2") == true
+                    "Temperatura centrale (T2): " + (if (on) fmt("%.1f °C", DblOf(m.state?.get("temperature2_c"))).replace(".", ",") else "sonda non collegata")
+                }
             }
             if (sel == "spo2") {      // qualità del segnale: quello che il saturimetro riesce a leggere
                 val opts = listOf(Triple("Bassa perfusione / artefatti", "«?» alternato al valore e onda disturbata, anche con pressione normale", "spo2.lowperf"),
@@ -1709,9 +1783,10 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
             // del suo gruppo (rosso arresto, verde con polso)
             val immediate = prepare && !on && !arr && (isArrest(r) || isArrest(cur))
             val arrC = if (isArrest(r)) CTL_RED else CTL_GREEN
-            b.setStyle(if (on) CtlButtonFilled else CtlButtonQuiet, if (on) (if (isArrest(r)) CTL_RED else CTL_GREEN) else CTL_TINT)
-            b.layer.borderWidth = if (on) 0.0 else (if (immediate || pend || arr) 2.0 else 1.0)
-            b.layer.borderColor = (if (arr) arrC else if (immediate) CTL_RED.colorWithAlphaComponent(0.85) else (if (pend) CTL_YELLOW else UIColor.colorWithWhite(1, 0.08))).CGColor
+            // ANDROID (tema chiaro 14/12): il ritmo attuale è una scelta (Chosen); nel chiaro solo la scelta e gli stati hanno il filo
+            b.setStyle(if (on) CtlButtonChosen else CtlButtonQuiet, if (on) (if (isArrest(r)) CTL_RED else CTL_GREEN) else CTL_TINT)
+            b.layer.borderWidth = if (on) CTL_T(0.0, 1.5) else (if (immediate || pend || arr) 2.0 else CTL_T(1.0, 0.0))
+            b.layer.borderColor = (if (on && CtlLight) (if (isArrest(r)) CTL_RED else CTL_GREEN).colorWithAlphaComponent(0.7) else if (arr) arrC else if (immediate) CTL_RED.colorWithAlphaComponent(0.85) else (if (pend) CTL_YELLOW_FILL else CTL_HAIR(0.08))).CGColor
             val tt = (if (on) "● " else "") + CtlRhythmName(r)
             if (b.titleForState(UIControlStateNormal) != tt) b.setTitle(tt, UIControlStateNormal)
             if (observing) b.setTag(null, CTL_AMBER, "lock") else if (arr) b.setTag("IN ARRIVO", arrC) else if (immediate) b.setTag("SUBITO", CTL_RED) else if (pend) b.setTag("IN ATTESA", CTL_YELLOW) else b.setTag(null, null)
@@ -2110,7 +2185,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     private fun buildSettings() {
         for (x in edBody.subviews.toList()) x.removeFromSuperview()
         rows.clear(); rhythmBtn.clear(); nibpInfo = null
-        val sc = CtlScrollView(edBody.bounds); sc.indicatorStyle = UIScrollViewIndicatorStyleWhite; edBody.addSubview(sc)
+        val sc = CtlScrollView(edBody.bounds); sc.indicatorStyle = CTL_SCROLL_IND; edBody.addSubview(sc)
         val v0 = UIView(CGRectMake(0, 0, edBody.bounds.width - 6, 10)); sc.addSubview(v0)
         var v = v0                                     // ANDROID (funzioni 21/11): dopo la sequenza degli esiti si scrive nella «coda»
         foldTail = null
@@ -2154,7 +2229,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
                 val b = CtlButton.buttonWithTitle(mo.second, CtlButtonQuiet, null, CGRectMake(mi * (mw + 8), y, mw, 44), null)
                 b.titleLabel.font = UIFont.boldSystemFontOfSize(14); b.maxLines = 1; b.accessibilityIdentifier = "defib.mode." + mo.first
                 b.onTap = { me.setDefibMode(mo.first) }; v.addSubview(b)
-                updaters.add { val on = (df()["mode"] ?: "off") == mo.first; b.setStyle(if (on) CtlButtonFilled else CtlButtonQuiet, if (mo.first == "off") CTL_TINT else CTL_ORANGE) }
+                updaters.add { val on = (df()["mode"] ?: "off") == mo.first; b.setStyle(if (on) CtlButtonChosen else CtlButtonQuiet, if (mo.first == "off") CTL_TINT else CTL_ORANGE) }
                 mi++
             }
             y += 50
@@ -2220,22 +2295,17 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
             // ANDROID (funzioni mancanti 22/11): in cima, le quattro schede del pannello delle funzioni avanzate (facoltative)
             y = header("FUNZIONI AVANZATE (facoltative)", v, y)
             run {
-                val names = listOf("Trend", "Linee e ventilazione", "Limiti e ritardi", "Distrattori ed esami"); val bw = (v.bounds.width - 3 * 8) / 4
+                val names = listOf("Trend", "Limiti e ritardi", "Distrattori ed esami"); val bw = (v.bounds.width - 2 * 8) / 3      // 15/12: linee e ventilazione nelle tessere PA, Respiro e TEMP
                 for ((i, t) in names.withIndex()) {
                     val b = CtlButton.buttonWithTitle(t + " ›", CtlButtonTinted, CTL_TINT, CGRectMake(i * (bw + 8), y, bw, 46)) { fxPanel.open(view, i); refresh() }
                     b.titleLabel.font = UIFont.boldSystemFontOfSize(13); b.maxLines = 2; b.accessibilityIdentifier = "set.fx.$i"; v.addSubview(b)
                 }
                 y += 54
             }
-            y = header("MOVIMENTI DEL PAZIENTE (solo con un ritmo con polso)", v, y)
-            y = segRow(null, "motion", listOf("Fermo", "Lievi", "Marcati"), v, y,
-                       { listOf("off", "light", "strong").indexOf(m.state?.get("patient_motion") ?: "off") },
-                       { i -> m.command("set_patient_motion", listOf("off", "light", "strong")[i]) })
+            // 15/12 (riordino): movimenti del paziente e ambulanza in movimento stanno nel tasto «Movimenti» delle azioni rapide
+            y = header("FISIOLOGIA DEL PAZIENTE", v, y)
             y = switchRow("Fisiologia automatica", "in arresto SpO₂, FR ed EtCO₂ scendono da soli", "auto_physiology", v, y, null,
                           { BoolOf(m.state?.get("auto_physiology")) }, { on -> m.command("set_auto_physiology", on) })
-            // ANDROID (funzioni 21/11): ambulanza in movimento, con qualsiasi ritmo
-            y = switchRow("Ambulanza in movimento", "artefatti ECG e SpO₂ con qualsiasi ritmo", "vehicle_motion", v, y, CTL_ORANGE,
-                          { BoolOf(m.state?.get("vehicle_motion")) }, { on -> m.command("vehicle_motion", on) }, { m.state?.containsKey("vehicle_motion") == true })
             // ANDROID (funzioni 21/11): allarmi tecnici come distrattori (set_technical_alarm). La sonda resta attaccata: tolto
             // l'allarme il segnale torna da solo.
             y = header("ALLARMI TECNICI (distrattori: la sonda resta attaccata)", v, y)
@@ -2319,11 +2389,11 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val renewed = prevShock > 0 && prevShock != shockN
         val W = center.bounds.width
         val oc = UIView(CGRectMake(0, 0, W, if (renewed) 296.0 else 270.0)); outcome = oc
-        oc.backgroundColor = CtlRGB(0.26, 0.19, 0.02); oc.layer.cornerRadius = 12.0; oc.layer.borderWidth = 2.0; oc.layer.borderColor = CTL_YELLOW.CGColor
+        oc.backgroundColor = CTL_WARN_BG2; oc.layer.cornerRadius = 12.0; oc.layer.borderWidth = 2.0; oc.layer.borderColor = CTL_YELLOW_FILL.CGColor      // ANDROID (tema chiaro 14/12): gettoni
         val sync = BoolOf(d["outcome_sync"]); val joule = IntOf(d["outcome_energy_j"])
         oc.addSubview(CtlLabel(CGRectMake(20, 12, W - 40, 26), if (sync) "Cardioversione erogata: che cosa succede adesso?" else "Scarica erogata: che cosa succede adesso?", 20.0, true, CTL_INK))
         val sub = CtlLabel(CGRectMake(20, 38, W - 40, 20), fmt("%s n. %s%s · il paziente è ancora in %s", if (sync) "Sincronizzata" else "Scarica",
-                                                            Desc(d["outcome_shock"] ?: d["shock_count"] ?: ""), if (joule > 0) fmt(" · %d J", joule) else "", CtlRhythmName(from).lowercase()), 13.0, false, CtlRGB(1.0, 0.88, 0.6))
+                                                            Desc(d["outcome_shock"] ?: d["shock_count"] ?: ""), if (joule > 0) fmt(" · %d J", joule) else "", CtlRhythmName(from).lowercase()), 13.0, false, CTL_WARN_INK2)
         oc.addSubview(sub)
         val top = if (renewed) 26.0 else 0.0
         // ANDROID (26/11): il conto alla rovescia ha una riga sua sotto il sottotitolo (prima stava a destra sopra il titolo e lo copriva)
@@ -2414,7 +2484,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         if (!::salaBtn.isInitialized) return
         val on = sel == "sala"; val ear = sala.audioOn
         salaBtn.setTitle(if (ear && !on) "Sala ·  audio" else "Sala", UIControlStateNormal)
-        salaBtn.setStyle(if (on) CtlButtonFilled else (if (ear) CtlButtonTinted else CtlButtonQuiet), if (ear || on) CTL_GREEN else null)
+        salaBtn.setStyle(if (on) CtlButtonChosen else (if (ear) CtlButtonTinted else CtlButtonQuiet), if (ear || on) CTL_GREEN else null)
     }
 
     private fun buildSala() {
@@ -2424,10 +2494,11 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         edTitle.text = "Sala in diretta"
         edSub.text = "Fotocamera frontale e microfono del monitor, solo in diretta: niente viene registrato né salvato. Sul monitor intanto compare «● IN DIRETTA»."
         val BH = 340.0
-        val box = UIView(CGRectMake(0, 0, W, BH)); box.backgroundColor = UIColor.blackColor; box.layer.cornerRadius = 10.0; box.clipsToBounds = true
+        val box = UIView(CGRectMake(0, 0, W, BH)); box.backgroundColor = CTL_VIDEO_BG; box.layer.cornerRadius = 10.0; box.clipsToBounds = true
         box.accessibilityIdentifier = "sala.video"; edBody.addSubview(box)
         val iv = UIImageView(CGRectMake((W - BH * 4 / 3) / 2, 0, BH * 4 / 3, BH)); box.addSubview(iv)
-        val wait = CtlLabel(CGRectMake(20, BH / 2 - 30, W - 40, 60), "", 15.0, true, CTL_INK2); wait.textAlignment = NSTextAlignmentCenter; wait.numberOfLines = 3; box.addSubview(wait)
+        // 15/12: il riquadro del video è nero in tutti e due i temi: nel chiaro CTL_INK2 (grigio scuro) sul nero non si leggeva
+        val wait = CtlLabel(CGRectMake(20, BH / 2 - 30, W - 40, 60), "", 15.0, true, UIColor.colorWithWhite(1.0, 0.72)); wait.textAlignment = NSTextAlignmentCenter; wait.numberOfLines = 3; box.addSubview(wait)
         val stats = CtlLabel(CGRectMake(8, 8, 300, 20), "", 11.5, true, UIColor.whiteColor); stats.backgroundColor = UIColor.colorWithWhite(0, 0.55)
         stats.layer.cornerRadius = 5.0; stats.textAlignment = NSTextAlignmentCenter; stats.font = CtlDigits(11.5, true); box.addSubview(stats)
         val y = BH + 12
@@ -2471,10 +2542,10 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
             stats.hidden = !sala.videoOn || sala.videoWaiting
             stats.text = fmt("%.0f fps · ritardo ≈ %s · %.0f kB/s%s", sala.fps, if (sala.delayMs >= 0) fmt("%d ms", sala.delayMs) else "--", sala.kbps, if (sala.lowQuality) " · 320" else "")
             ab.setTitle(if (sala.audioOn) "Audio acceso" else "Audio spento", UIControlStateNormal)
-            ab.setStyle(if (sala.audioOn) CtlButtonFilled else CtlButtonQuiet, if (sala.audioOn) CTL_GREEN else null)
+            ab.setStyle(if (sala.audioOn) CtlButtonChosen else CtlButtonQuiet, if (sala.audioOn) CTL_GREEN else null)
             qb.setTitle(if (sala.lowQuality) "Qualità: bassa\n(rete debole)" else "Qualità: normale\n(tocca per ridurre)", UIControlStateNormal)
             meter.frame = CGRectMake(0, 0, 160 * (if (sala.audioOn) sala.audioLevel else 0.0), 8)
-            al.text = sala.audioError ?: (if (!sala.audioOn) "Audio spento: tocca per ascoltare la sala"
+            al.text = sala.audioError ?: (if (!sala.audioOn) "Tocca per ascoltare la sala"
                 else if (sala.audioWaiting) "Collegamento al microfono…"
                 else fmt("audio %.0f kB/s · in coda %d ms", sala.audioKbps, sala.audioBufMs))
             al.textColor = if (sala.audioError != null) CTL_ORANGE else CTL_INK3
@@ -2557,7 +2628,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val tw = w - 12 - 116 - 8
         val t = CtlLabel(CGRectMake(12, 4, tw, 17), "", 12.0, true, CTL_INK); t.adjustsFontSizeToFitWidth = true; t.minimumScaleFactor = 0.85; band.addSubview(t)
         val d = CtlLabel(CGRectMake(12, 20, tw, 28), "", 13.0, false, CTL_INK); d.numberOfLines = 2; d.adjustsFontSizeToFitWidth = true; d.minimumScaleFactor = 0.8; band.addSubview(d)
-        val track = UIView(CGRectMake(12, bh - 5, tw, 3)); track.backgroundColor = UIColor.colorWithWhite(1, 0.10); track.layer.cornerRadius = 1.5; band.addSubview(track)
+        val track = UIView(CGRectMake(12, bh - 5, tw, 3)); track.backgroundColor = CTL_HAIR(0.10); track.layer.cornerRadius = 1.5; band.addSubview(track)
         val bar = UIView(CGRectMake(0, 0, 0, 3)); bar.backgroundColor = CTL_INK2; bar.layer.cornerRadius = 1.5; track.addSubview(bar)
         val me = this
         val sk = CtlButton.buttonWithTitle("Subito ora", CtlButtonQuiet, null, CGRectMake(w - 116 - 6, 6, 116, bh - 12), null)
@@ -2575,7 +2646,8 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val bw = if (wide) 104.0 else (W - 16) / 3; val bh = if (wide) min(48.0, H) else 44.0
         for ((i, v) in listOf("coarse" to "Grossolana", "fine" to "Fine", "auto" to "Automatica").withIndex()) {
             val b = CtlButton.buttonWithTitle(v.second, CtlButtonQuiet, null, CGRectMake(i * (bw + 8), 0, bw, bh), null)
-            b.titleLabel.font = UIFont.boldSystemFontOfSize(14); b.maxLines = 1; b.accessibilityIdentifier = "vf." + v.first
+            // 15/12: «● Automatica» a 14 pt nei tasti da 104 punti finiva in «Automati…» (misura al limite): 13 pt
+            b.titleLabel.font = UIFont.boldSystemFontOfSize(13.0); b.maxLines = 1; b.accessibilityIdentifier = "vf." + v.first
             b.onTap = { me.vfSet(b, v.first) }
             row.addSubview(b); vfBtns[v.first] = b
         }
@@ -2595,8 +2667,8 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
             b.hidden = !showSeg
             val imm = b.accessibilityIdentifier == "onset.immediate"; val on = imm == onsetImmediate
             // scelta: quella scelta piena con «●» (azzurro = Realistica, ambra = Di colpo: l'istruttore ha tolto il realismo), l'altra a contorno
-            b.setStyle(if (on) CtlButtonFilled else CtlButtonQuiet, if (on) (if (imm) CTL_AMBER else CTL_TINT) else null)
-            if (!on) { b.layer.borderWidth = 1.5; b.layer.borderColor = UIColor.colorWithWhite(1, 0.22).CGColor }
+            b.setStyle(if (on) CtlButtonChosen else CtlButtonQuiet, if (on) (if (imm) CTL_AMBER else CTL_TINT) else null)      // ANDROID (tema chiaro 14/12): scelta (Chosen: nello scuro piena come prima, nel chiaro tinta con il filo)
+            if (!on && !CtlLight) { b.layer.borderWidth = 1.5; b.layer.borderColor = CTL_HAIR(0.22).CGColor }
             val tt = (if (on) "● " else "") + (if (imm) "Di colpo" else "Realistica")
             if (b.titleForState(UIControlStateNormal) != tt) b.setTitle(tt, UIControlStateNormal)
         }
@@ -2606,8 +2678,8 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
             band.hidden = o == null
             if (o != null) {
                 val c = if (isArrest(to)) CTL_RED else CTL_GREEN
-                band.backgroundColor = c.colorWithAlphaComponent(0.12); band.layer.borderColor = c.CGColor
-                onsetTitleL?.textColor = c
+                band.backgroundColor = CtlTintBg(c, 0.12); band.layer.borderColor = c.CGColor
+                onsetTitleL?.textColor = CtlTintInk(c)
                 onsetTitleL?.text = fmt("INSORGENZA IN CORSO · %d s", ceil(DblOf(o["remaining_s"])).toInt())
                 val short = mapOf("vf" to "FV", "vt" to "TV senza polso", "vt_pulse" to "TV con polso", "afib" to "FA", "pea" to "PEA", "asystole" to "asistolia",
                                   "sinus" to "sinusale", "sinus_tachycardia" to "tachicardia sinusale", "sinus_bradycardia" to "bradicardia sinusale")[to ?: ""] ?: CtlRhythmName(to)
@@ -2642,8 +2714,8 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         }
         for ((k, b) in vfBtns) {
             val on = k == selV
-            b.setStyle(if (on) CtlButtonFilled else CtlButtonQuiet, if (on) CTL_TINT else null)
-            if (!on) { b.layer.borderWidth = 1.5; b.layer.borderColor = UIColor.colorWithWhite(1, 0.22).CGColor }
+            b.setStyle(if (on) CtlButtonChosen else CtlButtonQuiet, if (on) CTL_TINT else null)      // ANDROID (tema chiaro 14/12): Chosen
+            if (!on && !CtlLight) { b.layer.borderWidth = 1.5; b.layer.borderColor = CTL_HAIR(0.22).CGColor }
             val nm = mapOf("coarse" to "Grossolana", "fine" to "Fine", "auto" to "Automatica")[k]!!
             val tt = (if (on) "● " else "") + nm
             if (b.titleForState(UIControlStateNormal) != tt) b.setTitle(tt, UIControlStateNormal)
@@ -2688,7 +2760,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         rows.clear(); rhythmBtn.clear(); nibpInfo = null; quickBtns.clear()
         edTitle.text = "Morfologia ECG"
         edSub.text = ("La morfologia dell'ECG è separata dal ritmo: resta quando il ritmo cambia e si vede sul tracciato (II) e sulla carta a 12 derivazioni. Con «Subito» parte subito, senza transizione; in «Prepara» aspetta «Applica» e parte insieme agli altri cambi. Nei blocchi AV la FC impostata è quella dei ventricoli: gli atri vanno per conto loro. Le combinazioni che il monitor non accetta sono spente, con il motivo sotto.")
-        val sc = CtlScrollView(edBody.bounds); sc.indicatorStyle = UIScrollViewIndicatorStyleWhite; edBody.addSubview(sc)
+        val sc = CtlScrollView(edBody.bounds); sc.indicatorStyle = CTL_SCROLL_IND; edBody.addSubview(sc)
         val W = edBody.bounds.width - 6
         val v = UIView(CGRectMake(0, 0, W, 10)); sc.addSubview(v)
         val me = this
@@ -2911,7 +2983,10 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         Uk.after(3.1) { refresh() }
     }
     // NB: i sì/no vanno sempre scritti @((BOOL)...): @(!x) in Objective-C è un intero e il monitor lo rifiuta
+    private var pauseTapAt = -9.0
     private fun togglePause() {
+        // 15/12: doppio tocco su «Avvia» / «Pausa» (entro 1 s) = un tocco solo (prima: scenario avviato e subito in pausa a 00:00)
+        val tNow = CACurrentMediaTime(); if (tNow - pauseTapAt < 1.0) return; pauseTapAt = tNow
         // ANDROID (debriefing scollegato 22/11): con l'azzeramento del debriefing ancora in sospeso niente Avvia/Riprendi: prima
         // deve arrivare l'azzeramento (se il monitor risponde lo si manda adesso)
         if (m.resetPending != null) {
@@ -2999,7 +3074,9 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         val c = Uk.ctx.applicationContext; val ed = if (CTL_EDITION_TAG.isEmpty()) "pubblica" else "privata"
         SFUpdater.token(c)
         SFUpdater(c, "controller", ed, {
-            if (m.link.state == SFLinkConnected) SFRelaySource { path -> m.link.openStream(path, m.liveHeaders(), 40000) }
+            // ANDROID (edizioni diverse 14/12): il ponte del monitor passa solo la SUA edizione; con un monitor di un'altra
+            // edizione il controller legge la propria repository direttamente (serve internet sul controller)
+            if (m.link.state == SFLinkConnected && !monAltraEdizione()) SFRelaySource(updManuale && !autoAgg && allStep == null, SFNetUpdate.installedCode(c)) { path -> m.link.openStream(path, m.liveHeaders(), 240000) }      // 15/12: a mano = versione fresca da internet; automatico o dopo il monitor = scorta
             else SFGitHubSource(kCtlUpdateRepo, if (ed == "privata") SFUpdater.token(c) else null)
         }, { val p = m.state?.get("scenario_phase") as? String; m.link.state == SFLinkConnected && (p == "running" || p == "paused") })
     }
@@ -3009,9 +3086,9 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         if (updStarted) return; updStarted = true
         upd.onChange = { updChanged() }
         if (SFUpdater.takeJustUpdated(Uk.ctx)) Uk.after(4.0) { flashInfo("Controller aggiornato alla versione " + CtlVersionShown(), 6.0) }
-        fun auto() { upd.check(false); Uk.after(6 * 3600.0) { auto() } }
+        fun auto() { if (retired) return; updManuale = false; upd.check(false); Uk.after(6 * 3600.0) { auto() } }
         Uk.after(40.0) { auto() }
-        Uk.after(20.0) { checkVersions() }       // ANDROID (aggiornamento di monitor e controller 13/12)
+        Uk.after(4.0) { checkVersions() }        // ANDROID (aggiornamento di monitor e controller 13/12; 14/12: 4 s, aggiornamento automatico)
         // avviso dei 30 giorni (richiesta dell'utente 13/12), se il controllo qui sopra non è riuscito
         Uk.after(70.0) { upd.staleNotice()?.let { flashInfo(it, 10.0) } }
     }
@@ -3020,19 +3097,33 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     private fun updWorking(title: String?, body: String = "") {
         updVeil?.removeFromSuperview(); updVeil = null
         if (title == null) return
-        val v = UIView(view.bounds); v.backgroundColor = UIColor.colorWithWhite(0, 0.88)
+        val v = UIView(view.bounds); v.backgroundColor = CTL_T(UIColor.colorWithWhite(0, 0.88), CTL_BG.colorWithAlphaComponent(0.96))      // ANDROID (tema chiaro 14/12)
         v.addSubview(UIButton(v.bounds))                               // i tocchi non passano alla regia
-        val sp = UIActivityIndicatorView(UIActivityIndicatorViewStyleWhiteLarge); sp.center = CGPointMake(v.bounds.width / 2, v.bounds.height / 2 - 70); sp.startAnimating(); v.addSubview(sp)
-        val t = UILabel(CGRectMake(40, v.bounds.height / 2 - 30, v.bounds.width - 80, 40)); t.text = title; t.textColor = UIColor.whiteColor
+        val sp = UIActivityIndicatorView(UIActivityIndicatorViewStyleWhiteLarge); if (CtlLight) sp.color = CTL_INK2; sp.center = CGPointMake(v.bounds.width / 2, v.bounds.height / 2 - 70); sp.startAnimating(); v.addSubview(sp)
+        val t = UILabel(CGRectMake(40, v.bounds.height / 2 - 30, v.bounds.width - 80, 40)); t.text = title; t.textColor = CTL_T(UIColor.whiteColor, CTL_INK)
         t.font = UIFont.boldSystemFontOfSize(28); t.textAlignment = NSTextAlignmentCenter; v.addSubview(t)
-        val b = UILabel(CGRectMake(40, v.bounds.height / 2 + 16, v.bounds.width - 80, 60)); b.text = body; b.textColor = UIColor.colorWithWhite(0.75, 1)
+        val b = UILabel(CGRectMake(40, v.bounds.height / 2 + 16, v.bounds.width - 80, 60)); b.text = body; b.textColor = CTL_T(UIColor.colorWithWhite(0.75, 1), CTL_INK2)
         b.font = UIFont.systemFontOfSize(19); b.textAlignment = NSTextAlignmentCenter; b.numberOfLines = 2; v.addSubview(b)
         view.addSubview(v); updVeil = v
     }
-    private fun openUpdates() { startUpdates(); flashInfo("Controllo degli aggiornamenti…", 3.0); upd.check(true) }
+    private var updManuale = false      // 15/12: solo il controllo chiesto a mano fa guardare internet al monitor (non quello quotidiano né l'automatico)
+    private fun openUpdates() { startUpdates(); flashInfo("Controllo degli aggiornamenti…", 3.0); updManuale = true; upd.check(true) }
     private fun updChanged() {
-        if (!upd.working) updWorking(null)
+        // ANDROID (14/12): durante l'aggiornamento automatico la schermata resta anche nel controllo (niente lampi)
+        if (!upd.working && !(allStep == "controller" && autoAgg && upd.stage == SFUpdater.Stage.CHECKING)) updWorking(null)
         val o = upd.offer
+        // ANDROID (14/12, richiesta dell'utente): aggiornamento automatico dopo il collegamento: schermata piena con i passi chiari
+        if (allStep == "controller" && autoAgg) {
+            val vv = "Monitor " + (allMonVer ?: "?") + " · controller " + m.appVersionName
+            when (upd.stage) {
+                SFUpdater.Stage.CHECKING -> { updWorking("Aggiornamento del controller", "$vv: versioni diverse. Preparo la " + (allMonVer ?: "") + "…"); return }
+                SFUpdater.Stage.DOWNLOADING -> { updWorking(String.format(Locale.US, "Passo 1 di 2 · Scarico la %s dal monitor… %d %%", o?.version ?: allMonVer ?: "", (upd.fraction * 100).toInt()), "$vv. Non spegnere i tablet."); return }
+                SFUpdater.Stage.CONFIRM -> { updWorking("Passo 2 di 2 · Tocca «Installa»", "Nella finestra di Android tocca «Installa»: il controller si riapre da solo e si ricollega al monitor."); return }
+                SFUpdater.Stage.INSTALLING -> { updWorking("Installazione…", "Il controller si riapre da solo tra pochi secondi. Non toccare niente."); return }
+                SFUpdater.Stage.UP_TO_DATE, SFUpdater.Stage.ERROR -> autoAgg = false
+                else -> {}
+            }
+        }
         // ANDROID (aggiornamento di monitor e controller 13/12): passo «controller» dell'aggiornamento di tutti e due
         if (allStep == "controller") {
             when (upd.stage) {
@@ -3077,6 +3168,44 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     private var allAsked = false
 
     private fun allEdition() = if (CTL_EDITION_TAG.isEmpty()) "pubblica" else "privata"
+
+    // MARK: - ANDROID (edizioni diverse 14/12): controller e monitor di edizioni diverse (per esempio un controller
+    // dell'edizione personale con un monitor di un'altra edizione privata). Scoperta, associazione, comandi, regia, tasti
+    // del volume e layout funzionano uguali (stessa API v1; i layout arrivano dal catalogo del monitor). Cambiano solo gli
+    // aggiornamenti: ogni edizione si aggiorna dalla sua repository, quindi da qui si aggiorna solo il controller e il
+    // monitor si aggiorna dal suo menu ☰ › Aggiornamenti.
+    // Edizione del monitor: campo "edition" di /api/v1/health (monitor 1.0.3 e successivi); per i monitor 1.0.2 la sigla
+    // dell'edizione dopo il numero in /api/v1/update/status (es. «1.0.2 SIGLA» = edizione privata); altrimenti sconosciuta.
+    private var monEd: String? = null
+    private var monEdCode: String? = null
+    private fun monAltraEdizione(): Boolean { val e = monEd; return e != null && monEdCode == m.link.targetCode && e != allEdition() }
+    private fun monitorEdition(done: (String?) -> Unit) {
+        if (m.link.state != SFLinkConnected) { done(null); return }
+        val code = m.link.targetCode
+        m.link.request("GET", "/api/v1/health", null, null) { st, b ->
+            val e = if (st == 200) (b?.get("edition") as? String)?.takeIf { it.isNotEmpty() } else null
+            if (e != null) { monEd = e; monEdCode = code; done(e); return@request }
+            m.link.request("GET", "/api/v1/update/status", m.liveHeaders(), null) { st2, b2 ->
+                val v = if (st2 == 200) (b2?.get("version") as? String)?.trim() else null
+                val sigla = v?.substringAfter(' ', "")?.trim() ?: ""
+                val e2 = if (v == null) null else if (sigla.isNotEmpty()) "privata" else null
+                if (e2 != null) { monEd = e2; monEdCode = code }
+                done(e2)
+            }
+        }
+    }
+    /** pannello per edizioni diverse: si aggiorna solo il controller, il monitor dal suo menu */
+    private fun crossEditionSheet(mv: String?) {
+        SFRegistro.scrivi(SFRegistro.AGGIORNAMENTO, "monitor e controller: edizioni diverse (monitor " + (monEd ?: "?") + ", controller " + allEdition() + "): solo il controller")
+        val a = CtlSheet.confirm("Monitor di un'altra edizione",
+            "Monitor: " + (mv ?: "?") + "\nController: " + m.appVersionName +
+            "\n\nIl monitor è di un'altra edizione di similFranz: da qui si aggiorna solo questo controller. Il monitor si aggiorna dal suo menu ☰ › Aggiornamenti." +
+            "\n\nPer il controller serve internet: se non arriva, scollega il controller dal monitor (Monitor ⋯ › Scollega), collegalo a un Wi-Fi con internet e riprova." +
+            "\n\nCon versioni o edizioni diverse la regia funziona lo stesso.")
+        a.cancelTitle = "Chiudi"
+        a.addAction(UIAlertAction.actionWithTitle("Aggiorna solo il controller", UIAlertActionStyleDefault) { Uk.after(0.2) { openUpdates() } })
+        a.present()
+    }
     private fun scenarioOn(): Boolean { val p = m.state?.get("scenario_phase") as? String; return p == "running" || p == "paused" }
 
     /** versione del monitor (health) */
@@ -3094,11 +3223,17 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         if (allStep != null) return
         updWorking("Controllo delle versioni…", "Il monitor legge l'ultima versione con la sua internet.")
         val ed = allEdition(); val c = Uk.ctx.applicationContext
-        monitorVersion { mv ->
+        monitorVersion { mv -> monitorEdition { me ->
+            // ANDROID (edizioni diverse 14/12): edizione del monitor già nota e diversa: niente aggiornamento del monitor da qui
+            if (me != null && me != ed) { updWorking(null); crossEditionSheet(mv); return@monitorEdition }
             Uk.background {
                 var text: String? = null; var err: String? = null
-                try { text = SFRelaySource { path -> m.link.openStream(path, m.liveHeaders(), 40000) }.manifestText() } catch (e: Throwable) { err = SFNetUpdate.describe(e) }
+                try { text = SFRelaySource(true, SFNetUpdate.installedCode(c)) { path -> m.link.openStream(path, m.liveHeaders(), 240000) }.manifestText() } catch (e: Throwable) { err = SFNetUpdate.describe(e) }
                 var om: SFUpdateOffer? = null; var oc: SFUpdateOffer? = null
+                // ANDROID (edizioni diverse 14/12): il ponte del monitor dà la versione pubblicata della SUA edizione
+                val altra = text?.let { t -> try { org.json.JSONObject(t).optString("edition").takeIf { it.isNotEmpty() && it != ed } } catch (e: Exception) { null } }
+                if (altra != null) Uk.async { monEd = altra; monEdCode = m.link.targetCode; updWorking(null); crossEditionSheet(mv) }
+                if (altra != null) return@background
                 if (text != null) try { om = SFNetUpdate.parse(text, "monitor", ed); oc = SFNetUpdate.parse(text, "controller", ed) } catch (e: Throwable) { err = SFNetUpdate.describe(e) }
                 Uk.async {
                     updWorking(null)
@@ -3106,7 +3241,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
                     allSheet(mv, om, oc, err, SFNetUpdate.installedCode(c))
                 }
             }
-        }
+        } }
     }
 
     private fun allSheet(mv: String?, om: SFUpdateOffer?, oc: SFUpdateOffer?, err: String?, myCode: Int) {
@@ -3212,6 +3347,14 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
                 allStep = null
                 SFRegistro.scrivi(SFRegistro.AGGIORNAMENTO, "monitor e controller: monitor tornato alla versione $v")
                 if (allThenController) allUpdateController() else allDone()
+            } else if (v != null && el > 15) {
+                // 15/12: il monitor risponde ancora con la versione di prima: se il suo aggiornamento è fallito lo si dice subito,
+                // invece di aspettare 4 minuti («Il monitor si riavvia…» mentre non sta facendo niente)
+                m.link.request("GET", "/api/v1/update/status", m.liveHeaders(), null) { st, b ->
+                    if (allStep != "attesa") return@request
+                    if (st == 200 && b != null && b["stage"] == "error") { allStep = null; allFailed("Aggiornamento del monitor non riuscito: " + (b["message"] as? String ?: "errore")); return@request }
+                    Uk.after(2.0) { allWaitMonitor() }
+                }
             } else Uk.after(2.0) { allWaitMonitor() }
         }
     }
@@ -3245,17 +3388,46 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
 
     // ANDROID (aggiornamento di monitor e controller 13/12): avviso quando il monitor collegato ha un'altra versione
     private var verWarned: String? = null
-    private fun checkVersions() {
+    private var forzaAt = -1e9          // ANDROID (aggiornamento obbligato 14/12)
+    private var forzaN = 0; private var edChiesta: String? = null      // 15/12: tentativi falliti di fila; edizione del monitor già chiesta
+    private var autoAgg = false         // ANDROID (14/12): aggiornamento automatico in corso (schermata dei passi)
+    private fun checkVersions(again: Boolean = true) {
+        if (retired) return      // ANDROID (tema chiaro 14/12): regia sostituita
         if (m.link.state == SFLinkConnected && allStep == null && !upd.working) monitorVersion { mv ->
             val cv = m.appVersionName
             if (mv == null) return@monitorVersion
-            if (mv == cv) { verWarned = null; return@monitorVersion }
+            if (mv == cv) { verWarned = null; forzaN = 0; return@monitorVersion }
+            // ANDROID (aggiornamento obbligato 14/12, richiesta dell'utente): monitor della stessa edizione più nuovo → il controller
+            // si deve aggiornare (dalla scorta del monitor, senza internet). Mai a scenario avviato: lo chiede appena finisce.
+            // Se l'aggiornamento non riesce o si chiude il pannello, lo richiede dopo 2 minuti, finché le versioni non sono uguali.
+            if (SFNetUpdate.compare(mv, cv) > 0 && !monAltraEdizione()) {
+                val now = CACurrentMediaTime()
+                // ANDROID (14/12, richiesta dell'utente): in AUTOMATICO appena collegati, senza domande: scarica dal monitor e apre
+                // la finestra «Installa» di Android (quel tocco Android lo chiede sempre). Stesso percorso del passo «controller»
+                // di «Aggiorna monitor e controller» (allStep): esito e errori come lì.
+                // 15/12: se non riesce si riprova a intervalli crescenti (2, 5, 15, 30 min), non ogni 2 minuti all'infinito; e prima
+                // si chiede al monitor la sua edizione (un monitor di un'altra edizione non può aggiornare questo controller)
+                if ((monEd == null || monEdCode != m.link.targetCode) && edChiesta != m.link.targetCode) { edChiesta = m.link.targetCode; monitorEdition { _ -> checkVersions(false) }; return@monitorVersion }
+                val attesa = listOf(120.0, 300.0, 900.0, 1800.0)[max(0, min(forzaN - 1, 3))]
+                if (!scenarioOn() && !upd.working && allStep == null && (forzaN == 0 || now - forzaAt > attesa)) {
+                    forzaAt = now; forzaN++; updManuale = false
+                    SFRegistro.scrivi(SFRegistro.AGGIORNAMENTO, "aggiornamento automatico: monitor $mv, controller $cv")
+                    allMonVer = mv; allStep = "controller"; autoAgg = true
+                    updWorking("Aggiornamento del controller", "Monitor $mv · controller $cv: versioni diverse. Preparo la $mv…")
+                    upd.check(true)
+                }
+                return@monitorVersion
+            }
             if (verWarned == mv) return@monitorVersion
             verWarned = mv
             SFRegistro.scrivi(SFRegistro.AGGIORNAMENTO, "versioni diverse: monitor $mv, controller $cv")
-            flashInfo("Versioni diverse: monitor $mv, controller $cv · Monitor ⋯ › Aggiorna monitor e controller", 12.0)
+            // ANDROID (edizioni diverse 14/12): monitor di un'altra edizione: si aggiorna dal suo menu, non da qui
+            monitorEdition { _ ->
+                if (monAltraEdizione()) flashInfo("Versioni diverse: monitor $mv, controller $cv · il monitor (altra edizione) si aggiorna dal suo menu ☰ › Aggiornamenti", 12.0)
+                else flashInfo("Versioni diverse: monitor $mv, controller $cv · Monitor ⋯ › Aggiorna monitor e controller", 12.0)
+            }
         }
-        Uk.after(30.0) { checkVersions() }
+        if (again) Uk.after(if (m.link.state == SFLinkConnected) 8.0 else 30.0) { checkVersions() }      // 14/12: collegati ogni 8 s (solo /api/v1/health)
     }
 
     private fun monitorMenu() {
@@ -3266,15 +3438,32 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         // ANDROID (pannello destro 30/11): le impostazioni del monitor usate di rado stanno qui
         val lt = layoutBtn.titleForState(UIControlStateNormal) ?: "Layout del monitor"
         a.addAction(UIAlertAction.actionWithTitle(if (lt.startsWith("Layout")) "$lt · cambia" else "Layout del monitor", UIAlertActionStyleDefault) { Uk.after(0.2) { me.layoutMenu() } })
-        a.addAction(UIAlertAction.actionWithTitle("Allarmi, audio, movimenti", UIAlertActionStyleDefault) { me.openMonitorPanel() })
+        a.addAction(UIAlertAction.actionWithTitle("Allarmi e audio", UIAlertActionStyleDefault) { me.openMonitorPanel() })
         a.addAction(UIAlertAction.actionWithTitle("Trend dei parametri", UIAlertActionStyleDefault) { me.fxPanel.open(me.view, 0); me.refresh() })
         a.addAction(UIAlertAction.actionWithTitle(if (me.sel == "sala") "Chiudi la Sala" else "Sala: video e audio dal monitor", UIAlertActionStyleDefault) { me.openSala() })
         // ANDROID (affordance 22/11, CTL-06): qui solo il collegamento; «Azzera lo scenario» è nel menu di regia (tocca il timer)
+        // ANDROID (tema chiaro 14/12): aspetto del controller (scuro di serie, chiaro), come il menu ☰ dell'iPad
+        if (kCtlTemaChiaroPronto) a.addAction(UIAlertAction.actionWithTitle("Aspetto: " + (if (CtlLight) "chiaro" else "scuro") + " · cambia", UIAlertActionStyleDefault) { Uk.after(0.25) { me.themeMenu() } })
         a.addAction(UIAlertAction.actionWithTitle("Aggiorna monitor e controller", UIAlertActionStyleDefault) { Uk.after(0.2) { me.openUpdatesAll() } })      // ANDROID (aggiornamento di monitor e controller 13/12; prima «Aggiornamenti del controller»)
+        a.addAction(UIAlertAction.actionWithTitle("Controlla il collegamento", UIAlertActionStyleDefault) { Uk.after(0.2) { CtlAssistente.attuale?.apri() } })   // ANDROID (assistente 14/12)
         a.addAction(UIAlertAction.actionWithTitle("Scollega e scegli un altro monitor", UIAlertActionStyleDefault) { me.m.forgetMonitor() })
         a.addAction(UIAlertAction.actionWithTitle("Annulla", UIAlertActionStyleCancel, null))
         // ANDROID: niente popoverPresentationController (sourceView = monBtn)
         a.present()      // ANDROID (menu layout a tema 22/11): pannello CtlSheet nel tema (era un AlertDialog di sistema)
+    }
+    // ANDROID (tema chiaro 14/12): aspetto del controller, Scuro (di serie) o Chiaro; si applica subito e resta per i prossimi avvii.
+    // Riguarda solo questo controller: il monitor dei partecipanti non cambia.
+    private fun themeMenu() {
+        val sh = CtlSheet.actions("Aspetto del controller", "Solo su questo controller: il monitor dei partecipanti non cambia. La scelta resta per i prossimi avvii.")
+        sh.idPrefix = "theme"; sh.columns = 2
+        val items = listOf(Triple("dark", "Scuro", "Di serie: fondo scuro, per la sala di regia in penombra"),
+                           Triple("light", "Chiaro", "Fondo chiaro, per gli ambienti molto illuminati")).map { t ->
+            val light = t.first == "light"
+            CtlSheetItem(t.second, sub = t.third, selected = light == CtlLight, id = "theme." + t.first) { _ -> Uk.after(0.15) { CtlThemeSet(light) } }
+        }
+        sh.addSection(CtlSheetSection(null, items))
+        sh.cancelTitle = "Chiudi"
+        sh.present()
     }
     private fun confirmReset() {
         // ANDROID (BugFixController 2d): se ci sono modifiche preparate, lo si dice nello stesso avviso
@@ -3409,7 +3598,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
     }
     private fun ventilate() {
         send(ventBtn, "ventilate", null)
-        UIView.animateWithDuration(0.12, { ventBtn.backgroundColor = CTL_GREEN.colorWithAlphaComponent(0.45) },
+        UIView.animateWithDuration(0.12, { ventBtn.backgroundColor = CtlTintBg(CTL_GREEN, 0.45, 0.30) },
                                    { _ -> UIView.animateWithDuration(0.35) { ventBtn.backgroundColor = CTL_CARD2 } })
     }
     private fun toggleCpr() { m.command("set_cpr", !BoolOf(m.state?.get("cpr_active"))) }
@@ -3434,6 +3623,23 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         send(muteBtn, "mute_alarms", on, false, if (on) "Eseguito dal monitor: allarmi silenziati" else "Eseguito dal monitor: allarmi riattivati")
     }
     // ANDROID (affordance 22/11, CTL-03): «Tocco operatore» confermato dalla risposta del monitor, non dal tocco
+    // 15/12 (riordino, richiesta dell'utente): movimenti del paziente e ambulanza in movimento in un tasto delle azioni rapide
+    private fun movementMenu() {
+        val sh = CtlSheet.actions("Movimenti", "Artefatti su ECG e SpO₂. I movimenti del paziente valgono solo con un ritmo con polso; l'ambulanza con qualsiasi ritmo (il DAE ferma analisi e carica).")
+        sh.idPrefix = "move"; sh.columns = 3
+        val cur = (m.state?.get("patient_motion") as? String) ?: "off"; val veh = BoolOf(m.state?.get("vehicle_motion"))
+        val me = this
+        sh.addSection(CtlSheetSection("PAZIENTE", listOf(Triple("off", "Fermo", "nessun artefatto"), Triple("light", "Movimenti lievi", "tremori, brividi"), Triple("strong", "Movimenti marcati", "agitazione, convulsioni")).map { t ->
+            CtlSheetItem(t.second, sub = t.third, selected = cur == t.first, id = "move." + t.first, selectedText = "● Adesso") { _ -> me.send(me.moveBtn, "set_patient_motion", t.first, false, "Eseguito dal monitor: paziente " + t.second.lowercase(Locale.ITALY)) }
+        }))
+        if (m.state?.containsKey("vehicle_motion") == true)
+            sh.addSection(CtlSheetSection("AMBULANZA", listOf(Pair(false, "Ferma"), Pair(true, "In movimento")).map { t ->
+                CtlSheetItem(t.second, sub = if (t.first) "artefatti con qualsiasi ritmo" else "nessun artefatto", selected = veh == t.first, id = "move.veh." + (if (t.first) "on" else "off"), selectedText = "● Adesso") { _ ->
+                    me.send(me.moveBtn, "vehicle_motion", t.first, false, "Eseguito dal monitor: ambulanza " + t.second.lowercase(Locale.ITALY)) }
+            }))
+        sh.cancelTitle = "Chiudi"
+        sh.present()
+    }
     private fun touchPatient() { send(touchBtn, "patient_touch", null, false, "Eseguito dal monitor: tocco operatore, 3 s di artefatto") }
 
     // MARK: - Colonna sinistra: stati e scenario
@@ -3658,7 +3864,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
             val col = CtlLogKindColor(kind)
             val just = text == quickFlash && CACurrentMediaTime() < quickFlashUntil
             val row = UIControl(CGRectMake(6, y, LW - 12, 40))
-            row.backgroundColor = if (just) col.colorWithAlphaComponent(0.30) else CTL_CARD2; row.layer.cornerRadius = 9.0
+            row.backgroundColor = if (just) CtlTintBg(col, 0.30, 0.20) else CTL_CARD2; row.layer.cornerRadius = 9.0
             row.accessibilityIdentifier = fmt("quick.%d", idx)
             val bar = UIView(CGRectMake(0, 7, 4, 26)); bar.backgroundColor = col; bar.layer.cornerRadius = 2.0; bar.userInteractionEnabled = false; row.addSubview(bar)
             val n = quickCount[text] ?: 0
@@ -3688,8 +3894,11 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
         if (ScenPhase(m.state) == "ready") { flash(NotStartedText); return }
         val kind = hit[0]; val text = hit[1]; val tag = if (hit[2].isNotEmpty()) hit[2] else null
         if (text.endsWith("…")) { askQuick(kind, text.substring(0, text.length - 1)); return }
+        // 15/12: doppio tocco sulla stessa voce (0,8 s) = una voce sola (prima due righe uguali nel registro e nel debriefing)
+        val tNow = CACurrentMediaTime(); if (tNow - (quickTapAt[text] ?: -9.0) < 0.8) return; quickTapAt[text] = tNow
         logQuick(kind, text, tag, text)
     }
+    private val quickTapAt = HashMap<String, Double>()
     // ANDROID (audit 21/11, ANALISI_ESPERTO 3.2): «Registrato» e il contatore solo quando il monitor ha confermato la voce.
     // Al tocco: «In invio…»; se il collegamento è giù la voce resta in coda con il tempo del tocco; se non arriva, in rosso.
     private fun logQuick(kind: String, text: String, tag: String?, key: String) {
@@ -3951,6 +4160,7 @@ class CtlViewController(val model: CtlModel) : UIViewController() {
             for (o in out) SFLog.log("AUDIT   $o")
             return
         }
+        if (host == "theme") { CtlThemeSet(q["v"] == "light"); return }      // ANDROID (tema chiaro 14/12): simulafranz-controller://theme?v=light|dark
         if (host == "splash") { if (q["off"] != null) view.viewWithTag(7777)?.removeFromSuperview() else showSplash(q["static"] != null); return }
         if (host == "fitlog") { CtlFitLog = true; edBuilt = null; refresh(); view.layoutIfNeeded(); CtlFitLog = false; return }
         // ANDROID (funzioni 21/11): fake?v=<JSON> sovrappone valori allo stato del monitor (solo verifiche); fake?off toglie

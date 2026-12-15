@@ -7,20 +7,21 @@
 //  - Bonjour: android.net.nsd.NsdManager; collegamento diretto (SFPeerLink, Multipeer): Wi-Fi Direct (SFDirect.kt);
 //  - URL di verifica (simulafranz-monitor://…): arrivano come Intent VIEW (onCreate / onNewIntent);
 //  - permesso di posizione per l'elenco delle reti Wi-Fi: chiesto qui quando la pagina «Reti Wi-Fi» fa la prima ricerca.
+//  - ANDROID (target 34, 14/12): da Android 13 Wi-Fi Direct vuole anche «Dispositivi Wi-Fi nelle vicinanze»; prima della
+//    finestra di Android una spiegazione breve. «Installa app sconosciute» si chiede una volta sola (aggiornamento con un clic).
+//    Sui Tab Active 2 preparati con scripts/installa.sh i permessi ci sono già: non compare niente, come prima.
 package it.simulafranz.monitor
 
 import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Bundle
 import android.util.DisplayMetrics
 import android.util.Log
-import android.view.View
 import android.view.WindowManager
 import it.simulafranz.core.*
 import it.simulafranz.uk.*
@@ -77,7 +78,12 @@ class MainActivity : Activity() {
                 if (wifiLock == null) {
                     val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager ?: return
                     @Suppress("DEPRECATION")
-                    wifiLock = wm.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "similFranz:server").apply { setReferenceCounted(false) }
+                    // ANDROID (bassa latenza 14/12): da Android 10 «bassa latenza» (con l'app a schermo), su Android 9 alte prestazioni.
+                    // Il monitor è il proprietario del gruppo: il risparmio energetico che ritarda i pacchetti è quello dei CLIENT
+                    // (il controller tiene il suo blocco); qui il blocco vale per la rete di casa (regia web) e tiene la radio sveglia.
+                    // È tenuto finché il server è attivo e il monitor non è «a riposo», anche col solo gruppo e senza rete di casa.
+                    val mode = if (android.os.Build.VERSION.SDK_INT >= 29) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                    wifiLock = wm.createWifiLock(mode, "similFranz:server").apply { setReferenceCounted(false) }
                 }
                 if (wifiLock?.isHeld == false) { wifiLock?.acquire(); SFLog.log("wifi: blocco ad alte prestazioni attivo") }
             } else {
@@ -239,6 +245,7 @@ class MainActivity : Activity() {
     fun closeUpdatesFromController() { if (::monitor.isInitialized) monitor.closeMonitorMenu() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        SFCompat.togliSplashDiSistema(this)          // ANDROID (target 34, 14/12): Android 12+, niente doppia schermata iniziale
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)      // lo schermo resta acceso durante la simulazione
         Uk.ctx = this
@@ -299,6 +306,7 @@ class MainActivity : Activity() {
         cs.restoreIfNeeded()?.let { SFLog.log(it) }
         // ANDROID (dispositivi 29/11): batteria e volume di QUESTO tablet per il controller; riletti al più ogni 10 s (thread del server)
         api.tabletInfo = { tabletInfo() }
+        api.edition = kEdition                                               // ANDROID (edizioni diverse 14/12): in /api/v1/health
         api.appVersion = ver                                                 // ANDROID (audit 26/11, PUL-F5): niente più pacchetti .deb
         // ANDROID (sala 22/11): fotocamera frontale e microfono in diretta per il controller che comanda (SFLiveCam.kt)
         SFLiveCam.attach(this)
@@ -372,7 +380,19 @@ class MainActivity : Activity() {
         // {type: monitor, name, id, ver, code, port} + credenziali; i controller usano lo stesso server HTTP.
         direct = SFDirect(this)
         // ANDROID (Wi-Fi con internet 13/12): «Aggiornamenti» senza rete → la rete diretta lascia collegare il Wi-Fi normale e si riprova
-        SFAggiorna.fixNetwork = { done -> direct.letStationConnect(done) }
+        // ANDROID (canale unico 14/12): prima di un aggiornamento la rete di casa torna anche se era in pausa (SFCanale)
+        SFAggiorna.fixNetwork = { done -> SFCanale.perAggiornamento(done) }
+        SFCanale.aggiornamento = { SFAggiorna.updater?.let { it.busy || it.working } == true || SFAggiorna.occupato || CACurrentMediaTime() < SFAggiorna.ponteFinoA }      // 15/12: + scorta in corso / aggiornamento chiesto dal controller     // + ponte per il controller (14/12)
+        SFCanale.onLibero = { SFAggiorna.controlloAutomatico() }
+        SFCanale.start(this, direct)
+        // ANDROID (assistente del collegamento 14/12): correzioni da sole ogni 30 s, diagnosi da ☰ › Controlla il collegamento
+        SFAssistente.serverAttivo = { server?.isRunning == true }
+        SFAssistente.bloccoWifi = { resting || wifiLock?.isHeld == true }
+        SFAssistente.riprendiBlocco = { if (server?.isRunning == true && !resting) holdWifi(true) }
+        SFAssistente.chiediPermessi = { askLocation { } }
+        SFAssistente.porta = { configuredPort() }
+        SFAssistente.start(this, direct)
+        api.linkState = { SFAssistente.stato() }
         direct.announce = { mapOf("name" to monitorName(), "id" to state.deviceId, "ver" to ver, "code" to SFIdentity.code(), "port" to port.toString(),
                                   "busy" to ((api.control.owner()?.get("name") as? String) ?: "")) }
         direct.onChange = { if (::monitor.isInitialized) monitor.updateInfoText() }
@@ -417,8 +437,9 @@ class MainActivity : Activity() {
     private fun startServer() {
         // ANDROID: collegamento diretto (sull'iPad [_peer start]); chiede prima il permesso di posizione (Android 9 lo vuole)
         // (una sola richiesta per avvio: se è negato non lo si richiede a ogni ritorno in primo piano)
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) direct.start()
-        else if (!directAsked) { directAsked = true; askLocation { ok -> if (ok) direct.start() } }
+        // ANDROID (target 34, 14/12): posizione (Android 9–12) o «Dispositivi nelle vicinanze» (13+), vedi SFCompat
+        if (SFCompat.wifiDirectOk(this)) { direct.start(); permessoInstallazione() }
+        else if (!directAsked) { directAsked = true; askLocation { _ -> if (SFCompat.wifiDirectOk(this)) direct.start(); permessoInstallazione() } }
         if (server?.isRunning == true) return
         port = configuredPort()
         val api = this.api
@@ -429,10 +450,13 @@ class MainActivity : Activity() {
             lastRequestAt = android.os.SystemClock.elapsedRealtime()
             if (resting) { holdCpu(true); Uk.async { leaveRest("richiesta dalla rete") } }
             if (SFDirect.isDirectAddress(req.remoteAddress)) {
+                SFCanale.notaFreqController(req.headers["x-simulafranz-freq"])      // ANDROID (canale unico 14/12)
+                SFAssistente.ipController = req.remoteAddress                       // ANDROID (assistente 14/12): per la misura del ritardo
                 req.remoteAddress = "peer:" + req.remoteAddress
                 val n = req.headers["x-simulafranz-client-name"]
                 if (!n.isNullOrEmpty()) dir.noteClient(try { java.net.URLDecoder.decode(n, "UTF-8") } catch (e: Exception) { n })
             }
+            else SFCanale.notaWeb(req.remoteAddress)            // ANDROID (canale unico 14/12): regia web dalla rete di casa
             api.handle(req)
         }
         server = s
@@ -520,6 +544,7 @@ class MainActivity : Activity() {
         SFTasti.azione = tAzione
         // ANDROID (Wi-Fi con internet 13/12): tornando al monitor (per esempio da Impostazioni › Wi-Fi) senza Wi-Fi normale collegato
         // e senza controller, la rete diretta gli lascia un momento per collegarsi (al più una volta al minuto)
+        // ANDROID (finestre di sistema 14/12): SFDirect lo fa al più una volta per sessione e mai dopo un controller collegato
         if (::direct.isInitialized) Uk.after(3.0) { if (!direct.stationConnected()) direct.letStationConnect(null) }
         SFTasti.monitorAttivo(true)
         tastiGuardia(true)                                               // ANDROID (tasti 01/12)
@@ -531,6 +556,7 @@ class MainActivity : Activity() {
         SFTasti.monitorAttivo(!(try { (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive } catch (e: Exception) { true }))
         keyShockUp(); monitor.viewWillDisappear(); crashSave?.save(); super.onPause() }   // ANDROID (funzioni 21/11): + salvataggio per la ripresa
     override fun onDestroy() {
+        SFCanale.stop("uscita dall'app"); SFAssistente.stop()                                     // ANDROID (canale unico 14/12): la rete di casa torna
         stopServer()
         SFLiveCam.stopAll()                                                  // ANDROID (sala 22/11)
         SFEndJingle.stop()                                                   // ANDROID (storia sim 22/11)
@@ -662,28 +688,52 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        @Suppress("DEPRECATION")
-        if (hasFocus) window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        // ANDROID (target 34, 14/12): stesse bandierine di prima fino ad Android 10, WindowInsetsController da Android 11
+        if (hasFocus) SFCompat.nascondiBarre(window)
     }
 
     // MARK: - Permesso di posizione (elenco delle reti Wi-Fi)
 
+    // ANDROID (target 34, 14/12): si chiedono insieme posizione (elenco delle reti, su tutte le versioni; con la posizione
+    // approssimativa da Android 12) e, da Android 13, «Dispositivi nelle vicinanze» (Wi-Fi Direct). done(true) = posizione data.
+    private fun permessiRete(): Array<String> {
+        val l = arrayListOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (android.os.Build.VERSION.SDK_INT >= 31) l.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (android.os.Build.VERSION.SDK_INT >= 33) l.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        return l.toTypedArray()
+    }
+    private var spiegato = false
     private fun askLocation(done: (Boolean) -> Unit) {
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) { done(true); return }
+        if (permessiRete().all { SFCompat.concesso(this, it) }) { done(true); return }
         val prev = locationDone; locationDone = done
         if (prev != null) { prev(false); }          // una richiesta alla volta
         SFLog.log("wifi: chiedo il permesso di posizione (serve ad Android per elencare le reti)")
-        requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), kLocationRequest)
+        if (spiegato) { requestPermissions(permessiRete(), kLocationRequest); return }
+        spiegato = true
+        val a = UIAlertController("Permesso per il controller e le reti Wi-Fi",
+            "Il monitor crea la rete Wi-Fi Direct per il controller ed elenca le reti Wi-Fi. Android lo lega al permesso di posizione" +
+            (if (android.os.Build.VERSION.SDK_INT >= 33) " e a «Dispositivi nelle vicinanze»" else "") +
+            ": nella finestra che segue tocca «Consenti». La posizione non viene usata né salvata.")
+        a.addAction("Continua") { try { requestPermissions(permessiRete(), kLocationRequest) } catch (e: Exception) { locationDone = null; done(false) } }
+        a.present()
+    }
+    /** una volta sola: «Installa app sconosciute» per l'aggiornamento con un clic (se gli script non l'hanno già dato) */
+    private fun permessoInstallazione() {
+        val p = getSharedPreferences("sf_permessi", MODE_PRIVATE)
+        if (p.getBoolean("installa_chiesto", false) || SFCompat.installazioneOk(this)) return
+        p.edit().putBoolean("installa_chiesto", true).apply()
+        val a = UIAlertController("Aggiornamenti con un clic",
+            "Per installare da solo le versioni nuove (☰ › Aggiornamenti), il monitor ha bisogno del permesso «Installa app sconosciute». Si apre la pagina delle Impostazioni: attiva l'interruttore e torna indietro. Ogni aggiornamento chiede comunque conferma.")
+        a.addAction("Più tardi", UIAlertActionStyleCancel, null)
+        a.addAction("Apri le Impostazioni") { SFCompat.apriPermessoInstallazione(this) }
+        a.present()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (SFLiveCam.onPermissionResult(requestCode, permissions, grantResults)) return     // ANDROID (sala 22/11)
         if (requestCode != kLocationRequest) return
-        val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        val ok = SFCompat.posizioneOk(this)          // ANDROID (target 34, 14/12): conta la posizione (elenco delle reti)
         SFLog.log(String.format(Locale.US, "wifi: permesso di posizione %s", if (ok) "concesso" else "NEGATO"))
         val d = locationDone; locationDone = null
         d?.invoke(ok)

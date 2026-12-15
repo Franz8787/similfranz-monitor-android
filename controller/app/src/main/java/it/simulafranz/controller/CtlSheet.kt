@@ -86,7 +86,8 @@ class CtlSheet(val title: String?, val message: String?) {
         root = UIView(CGRectMake(0, 0, W, H)); root.accessibilityIdentifier = "$idPrefix.root"
         root.sfTestoLibero = testoLibero
         UkTraccia.schermata(if (alert) "conferma" else "pannello", title)       // ANDROID (registro tecnico 13/12)
-        val dim = UIControl(CGRectMake(0, 0, W, H)); dim.backgroundColor = UIColor.colorWithWhite(0, 0.62); dim.accessibilityIdentifier = "$idPrefix.outside"
+        val dim = UIControl(CGRectMake(0, 0, W, H)); dim.backgroundColor = CTL_SCRIM(0.62);      // ANDROID (tema chiaro 14/12): velo blu-notte tenue nel chiaro
+        dim.accessibilityIdentifier = "$idPrefix.outside"
         dim.addTarget(UIControlEventTouchUpInside) { if (!alert) cancel() }
         root.addSubview(dim)
         build(W, H)
@@ -109,7 +110,8 @@ class CtlSheet(val title: String?, val message: String?) {
         shotH = if (all.any { it.shot != null && shotImage(it.shot) != null }) floor((tileW - 16) * 0.625) else 0.0
         val tileH = if (shotH > 0) 8 + shotH + 8 + 22 + 20 + 8 else if (anyThumb) 88.0 else if (all.any { it.sub != null }) 64.0 else 52.0
         card = UIView(CGRectMake(0, 0, CW, 100)); card.backgroundColor = CTL_CARD; card.layer.cornerRadius = 16.0
-        card.layer.borderWidth = 1.0; card.layer.borderColor = UIColor.colorWithWhite(1, 0.12).CGColor; card.clipsToBounds = true
+        // ANDROID (tema chiaro 14/12): nel chiaro foglio bianco sul velo, senza filo
+        card.layer.borderWidth = CTL_T(1.0, 0.0); card.layer.borderColor = CTL_HAIR(0.12).CGColor; card.clipsToBounds = true
         var y = pad
         if (!title.isNullOrEmpty()) {
             val t = CtlLabel(CGRectMake(pad, y, innerW, 26), title, 20.0, true, CTL_INK); t.numberOfLines = 0
@@ -122,7 +124,7 @@ class CtlSheet(val title: String?, val message: String?) {
         }
         banner?.let { b ->
             y += 4
-            val box = UIView(CGRectMake(pad, y, innerW, 40)); box.backgroundColor = CTL_AMBER.colorWithAlphaComponent(0.14); box.layer.cornerRadius = 10.0
+            val box = UIView(CGRectMake(pad, y, innerW, 40)); box.backgroundColor = CtlTintBg(CTL_AMBER, 0.14, 0.14); box.layer.cornerRadius = 10.0
             box.layer.borderWidth = 1.0; box.layer.borderColor = CTL_AMBER.colorWithAlphaComponent(0.45).CGColor
             val iv = UIImageView(CGRectMake(12, 11, 18, 18)); iv.image = CtlIcon("lock", 18.0, CTL_AMBER); box.addSubview(iv)
             val l = CtlLabel(CGRectMake(38, 4, innerW - 50, 32), b, 14.0, true, CTL_AMBER); l.numberOfLines = 2; l.adjustsFontSizeToFitWidth = true; l.minimumScaleFactor = 0.9
@@ -212,7 +214,7 @@ class CtlSheet(val title: String?, val message: String?) {
             val img = it.shot?.let { s -> shotImage(s) }
             if (img != null) {
                 val iv = UIImageView(CGRectMake(8, 8, iw, shotH)); iv.image = img; iv.layer.cornerRadius = 8.0; iv.clipsToBounds = true
-                iv.layer.borderWidth = 1.0; iv.layer.borderColor = UIColor.colorWithWhite(1, 0.16).CGColor; iv.userInteractionEnabled = false; b.addSubview(iv)
+                iv.layer.borderWidth = 1.0; iv.layer.borderColor = CTL_HAIR(0.16).CGColor; iv.userInteractionEnabled = false; b.addSubview(iv)
             } else if (it.thumb != null) {
                 val th = CtlLayoutThumb(CGRectMake(8 + (iw - 120) / 2, 8 + (shotH - 86) / 2, 120.0, 86.0), it.thumb); b.addSubview(th)
             }
@@ -253,12 +255,13 @@ class CtlSheet(val title: String?, val message: String?) {
     private fun paint(it: CtlSheetItem, b: CtlButton) {
         val sel = it.selected
         val ink = if (it.style == CtlSheetDestructive) CTL_RED else CTL_INK
-        b.backgroundColor = if (sel) CTL_TINT.colorWithAlphaComponent(0.26) else CTL_CARD2
-        b.layer.borderWidth = if (sel) 2.0 else 1.0
-        b.layer.borderColor = (if (sel) CTL_TINT else if (it.style == CtlSheetDestructive) CTL_RED.colorWithAlphaComponent(0.4) else UIColor.colorWithWhite(1, 0.08)).CGColor
+        // ANDROID (tema chiaro 14/12): nel chiaro tessere senza filo; la scelta tinta al 10 % con il filo dell'accento
+        b.backgroundColor = if (sel) CTL_TINT.colorWithAlphaComponent(CTL_T(0.26, 0.10)) else CTL_CARD2
+        b.layer.borderWidth = if (sel) CTL_T(2.0, 1.5) else (if (CtlLight && it.style != CtlSheetDestructive) 0.0 else 1.0)
+        b.layer.borderColor = (if (sel) CTL_TINT else if (it.style == CtlSheetDestructive) CTL_RED.colorWithAlphaComponent(0.4) else CTL_HAIR(0.08)).CGColor
         for (v in b.subviews) {
             if (v is UILabel && v.uiTag == 9102) { v.textColor = ink; v.text = if (sel && it.thumb == null) "● " + it.title else it.title }
-            if (v is UILabel && v.uiTag == 9104) { v.text = if (sel) it.selectedText else ""; v.textColor = UIColor.whiteColor }
+            if (v is UILabel && v.uiTag == 9104) { v.text = if (sel) it.selectedText else ""; v.textColor = CTL_T(UIColor.whiteColor, CTL_TINT) }
             if (v is UIImageView && v.uiTag == 9101 && it.icon != null) v.image = CtlIcon(it.icon, 22.0, ink)
         }
     }
@@ -334,33 +337,33 @@ class CtlLayoutThumb(frame: CGRect, val kind: String) : UIView(frame) {
             if (fill != null) { ctx.setFillColor(fill); b.fill() }
             if (stroke != null) { b.lineWidth = lw; ctx.setStrokeColor(stroke); b.stroke() }
         }
-        val frameC = CTL_INK2; val screen = CtlRGB(0.02, 0.03, 0.04)
+        val frameC = CTL_INK2; val screen = CTL_SCREEN      // ANDROID (tema chiaro 14/12): lo schermo resta scuro (è un monitor), tracce CTL_SCR_*
         when (kind) {
             "icu" -> {
                 box(CGRectMake(1.5, 1.5, w - 3, h - 3), 5.0, screen, frameC)
                 val r = w - 20
-                fun ecg(y: Double) = line(CTL_HR, 1.4, 6.0, y, 12.0, y, 14.0, y - 6, 16.5, y + 3, 18.0, y, 26.0, y, 28.0, y - 6, 30.5, y + 3, 32.0, y, r - 4, y)
+                fun ecg(y: Double) = line(CTL_SCR_HR, 1.4, 6.0, y, 12.0, y, 14.0, y - 6, 16.5, y + 3, 18.0, y, 26.0, y, 28.0, y - 6, 30.5, y + 3, 32.0, y, r - 4, y)
                 ecg(13.0)
-                line(CTL_SPO2, 1.4, 6.0, 26.0, 10.0, 21.0, 14.0, 25.0, 16.0, 24.0, 20.0, 27.0, 24.0, 21.0, 28.0, 25.0, 30.0, 24.0, 34.0, 27.0, r - 4, 26.0)
-                line(CTL_CO2, 1.4, 6.0, 38.0, 9.0, 38.0, 11.0, 33.0, 19.0, 32.5, 21.0, 38.0, 25.0, 38.0, 27.0, 33.0, 35.0, 32.5, 37.0, 38.0, r - 4, 38.0)
-                ctx.setFillColor(CTL_HR); ctx.fillRect(CGRectMake(r, 8.0, 12.0, 7.0))
-                ctx.setFillColor(CTL_SPO2); ctx.fillRect(CGRectMake(r, 21.0, 12.0, 7.0))
-                ctx.setFillColor(CTL_CO2); ctx.fillRect(CGRectMake(r, 33.0, 12.0, 7.0))
+                line(CTL_SCR_SPO2, 1.4, 6.0, 26.0, 10.0, 21.0, 14.0, 25.0, 16.0, 24.0, 20.0, 27.0, 24.0, 21.0, 28.0, 25.0, 30.0, 24.0, 34.0, 27.0, r - 4, 26.0)
+                line(CTL_SCR_CO2, 1.4, 6.0, 38.0, 9.0, 38.0, 11.0, 33.0, 19.0, 32.5, 21.0, 38.0, 25.0, 38.0, 27.0, 33.0, 35.0, 32.5, 37.0, 38.0, r - 4, 38.0)
+                ctx.setFillColor(CTL_SCR_HR); ctx.fillRect(CGRectMake(r, 8.0, 12.0, 7.0))
+                ctx.setFillColor(CTL_SCR_SPO2); ctx.fillRect(CGRectMake(r, 21.0, 12.0, 7.0))
+                ctx.setFillColor(CTL_SCR_CO2); ctx.fillRect(CGRectMake(r, 33.0, 12.0, 7.0))
             }
             "ward" -> {
                 val sw = w * 0.70; val sx = (w - sw) / 2
                 box(CGRectMake(sx, 1.5, sw, h * 0.66), 4.0, screen, frameC)
-                line(CTL_HR, 1.4, sx + 4, 12.0, sx + 9, 12.0, sx + 11, 6.0, sx + 13.5, 15.0, sx + 15, 12.0, sx + sw - 4, 12.0)
-                ctx.setFillColor(CTL_HR); ctx.fillRect(CGRectMake(sx + 5, 19.0, 13.0, 8.0))
-                ctx.setFillColor(CTL_SPO2); ctx.fillRect(CGRectMake(sx + sw - 18, 19.0, 13.0, 8.0))
+                line(CTL_SCR_HR, 1.4, sx + 4, 12.0, sx + 9, 12.0, sx + 11, 6.0, sx + 13.5, 15.0, sx + 15, 12.0, sx + sw - 4, 12.0)
+                ctx.setFillColor(CTL_SCR_HR); ctx.fillRect(CGRectMake(sx + 5, 19.0, 13.0, 8.0))
+                ctx.setFillColor(CTL_SCR_SPO2); ctx.fillRect(CGRectMake(sx + sw - 18, 19.0, 13.0, 8.0))
                 line(frameC, 2.0, w / 2, h * 0.66 + 2, w / 2, h - 4)
                 line(frameC, 2.0, w / 2 - 10, h - 2, w / 2 + 10, h - 2)
             }
             "defib" -> {
                 line(frameC, 2.0, w * 0.30, 8.0, w * 0.30, 3.0, w * 0.70, 3.0, w * 0.70, 8.0)       // maniglia
-                box(CGRectMake(1.5, 8.0, w - 3, h - 9.5), 5.0, CtlRGB(0.16, 0.19, 0.23), frameC)
+                box(CGRectMake(1.5, 8.0, w - 3, h - 9.5), 5.0, CTL_SCREEN_IN, frameC)
                 box(CGRectMake(6.0, 13.0, w * 0.58, h - 20), 2.5, screen, null)
-                line(CTL_HR, 1.4, 9.0, 26.0, 14.0, 26.0, 16.0, 19.0, 18.5, 31.0, 20.0, 26.0, w * 0.58 + 3, 26.0)
+                line(CTL_SCR_HR, 1.4, 9.0, 26.0, 14.0, 26.0, 16.0, 19.0, 18.5, 31.0, 20.0, 26.0, w * 0.58 + 3, 26.0)
                 val cx = w * 0.82; val cy = 25.0
                 ctx.setFillColor(CTL_ORANGE); ctx.fillEllipseInRect(CGRectMake(cx - 7.5, cy - 7.5, 15.0, 15.0))
                 val bolt = UIBezierPath.bezierPath()
@@ -370,7 +373,7 @@ class CtlLayoutThumb(frame: CGRect, val kind: String) : UIView(frame) {
             }
             "aed" -> {
                 val bw = w * 0.66; val bx = (w - bw) / 2
-                box(CGRectMake(bx, 1.5, bw, h - 3), 9.0, CTL_GREEN.colorWithAlphaComponent(0.22), CTL_GREEN, 1.8)
+                box(CGRectMake(bx, 1.5, bw, h - 3), 9.0, CtlTintBg(CTL_GREEN, 0.22, 0.16), CTL_GREEN, 1.8)
                 // cuore con il fulmine
                 val cx = w / 2; val cy = 17.0
                 val heart = UIBezierPath.bezierPath()
@@ -388,7 +391,7 @@ class CtlLayoutThumb(frame: CGRect, val kind: String) : UIView(frame) {
             }
             else -> {
                 box(CGRectMake(1.5, 1.5, w - 3, h - 3), 5.0, screen, frameC)
-                line(CTL_HR, 1.4, 6.0, h / 2, 16.0, h / 2, 18.0, h / 2 - 7, 21.0, h / 2 + 4, 23.0, h / 2, w - 6, h / 2)
+                line(CTL_SCR_HR, 1.4, 6.0, h / 2, 16.0, h / 2, 18.0, h / 2 - 7, 21.0, h / 2 + 4, 23.0, h / 2, w - 6, h / 2)
             }
         }
     }

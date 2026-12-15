@@ -198,7 +198,7 @@ class CtlEcgPanel(val v: UIView, val W: Double, val now: () -> CtlMorph, val eff
             b.titleLabel.font = UIFont.boldSystemFontOfSize(13); b.accessibilityIdentifier = "ecg.$f.${o.first}"
             CtlEcgThumb(f, o.first, bw - 10, th)?.let { sp ->
                 val iv = b.setThumb(sp.image, th)
-                for ((name, fx) in sp.labels) { val l = CtlLabel(CGRectMake(fx * (bw - 10), 1, 30, 12), name, 9.0, true, UIColor.colorWithWhite(1, 0.55)); iv?.addSubview(l) }
+                for ((name, fx) in sp.labels) { val l = CtlLabel(CGRectMake(fx * (bw - 10), 1, 30, 12), name, 9.0, true, CTL_THUMB_LABEL); iv?.addSubview(l) }
             }
             b.onTap = { tapped(f, o.first, b) }
             v.addSubview(b); opt.add(Triple(f, o.first, b)); buttons.add(b)
@@ -225,10 +225,12 @@ class CtlEcgPanel(val v: UIView, val W: Double, val now: () -> CtlMorph, val eff
             val why = CtlEcg.why(e, f, value)
             if (why != null && !whys.contains(why)) whys.add(why)
             b.isEnabled = why == null
-            b.setStyle(if (cur) CtlButtonFilled else CtlButtonQuiet, CTL_TINT)
+            // ANDROID (tema chiaro 14/12): la voce attuale è una SCELTA (Chosen: nello scuro piena come prima, nel chiaro tinta con il
+            // filo dell'accento); IN ATTESA = filo ambra di 2 punti in tutti e due i temi
+            b.setStyle(if (cur) CtlButtonChosen else CtlButtonQuiet, CTL_TINT)
             val pend = want != cur
-            b.layer.borderWidth = if (pend) 2.0 else (if (cur) 0.0 else 1.0)
-            b.layer.borderColor = (if (pend) CTL_YELLOW else UIColor.colorWithWhite(1, 0.08)).CGColor
+            b.layer.borderWidth = if (pend) 2.0 else (if (cur) CTL_T(0.0, 1.5) else CTL_T(1.0, 0.0))
+            b.layer.borderColor = (if (pend) CTL_YELLOW_FILL else if (cur && CtlLight) CTL_TINT.colorWithAlphaComponent(0.7) else CTL_HAIR(0.08)).CGColor
             val nm = CtlEcg.name(when (f) { "st" -> ECG_ST; "bbb" -> ECG_BBB; "av_block" -> ECG_AV; else -> ECG_EXTRA }, value)
             val tt = (if (cur) (if (f == "extra") "✓ " else "● ") else "") + nm
             if (b.titleForState(UIControlStateNormal) != tt) b.setTitle(tt, UIControlStateNormal)
@@ -240,8 +242,9 @@ class CtlEcgPanel(val v: UIView, val W: Double, val now: () -> CtlMorph, val eff
         prLabel?.text = (if (e.pr > 0) e.pr else 280).toString() + " ms" + (if (e.pr > 0) "" else " (serie)")
         for ((k, b) in escBtns) {
             val on = e.esc == k; val curOn = n.av == "third" && n.esc == k
-            b.setStyle(if (curOn) CtlButtonFilled else CtlButtonQuiet, CTL_TINT)
-            b.layer.borderWidth = if (on != curOn) 2.0 else 1.0; b.layer.borderColor = (if (on != curOn) CTL_YELLOW else UIColor.colorWithWhite(1, 0.08)).CGColor
+            b.setStyle(if (curOn) CtlButtonChosen else CtlButtonQuiet, CTL_TINT)      // ANDROID (tema chiaro 14/12): scelta, come sopra
+            b.layer.borderWidth = if (on != curOn) 2.0 else (if (curOn) CTL_T(1.0, 1.5) else CTL_T(1.0, 0.0))
+            b.layer.borderColor = (if (on != curOn) CTL_YELLOW_FILL else if (curOn && CtlLight) CTL_TINT.colorWithAlphaComponent(0.7) else CTL_HAIR(0.08)).CGColor
             val tt = (if (curOn) "● " else "") + (if (k == "ventricular") "Ventricolare · 35/min" else "Giunzionale · 45/min")
             if (b.titleForState(UIControlStateNormal) != tt) b.setTitle(tt, UIControlStateNormal)
             if (locked) b.setTag(null, CTL_AMBER, "lock") else b.setTag(null, null)
@@ -275,7 +278,7 @@ class CtlEcgPicker(initial: Any?, private val current: CtlMorph) : UIViewControl
         done.accessibilityIdentifier = "edecg.done"; view.addSubview(done)
         val s = CtlLabel(CGRectMake(16, 66, W - 32, 22), "", 15.0, true, CTL_INK2); s.adjustsFontSizeToFitWidth = true; s.minimumScaleFactor = 0.8; view.addSubview(s); sumL = s
         val card = CtlCard(CGRectMake(16, 94, W - 32, CTL_H - 94 - 12)); card.clipsToBounds = true; view.addSubview(card)
-        val sc = CtlScrollView(CGRectMake(16, 12, W - 64, CTL_H - 94 - 12 - 24)); sc.indicatorStyle = UIScrollViewIndicatorStyleWhite; card.addSubview(sc)
+        val sc = CtlScrollView(CGRectMake(16, 12, W - 64, CTL_H - 94 - 12 - 24)); sc.indicatorStyle = CTL_SCROLL_IND; card.addSubview(sc)
         val pw = W - 64 - 8
         val v = UIView(CGRectMake(0, 0, pw, 10)); sc.addSubview(v)
         val pn = CtlEcgPanel(v, pw, { me.mm }, { me.mm }, { part, _, _ -> me.mm = CtlEcg.merge(me.mm, part); me.refresh() }, false, null)

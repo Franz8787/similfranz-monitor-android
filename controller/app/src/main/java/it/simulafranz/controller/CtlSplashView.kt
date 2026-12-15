@@ -33,8 +33,11 @@ import kotlin.math.min
 import kotlin.math.pow
 
 private fun C(r: Double, g: Double, b: Double, a: Double): UIColor = UIColor.colorWithRed(r, g, b, a)
-private val SP_GREEN = C(0.24, 1.00, 0.43, 1.0)
-private val SP_CYAN = C(0.24, 0.86, 1.00, 1.0)
+// ANDROID (tema chiaro 14/12): come la splash dell'iPad: nel chiaro fondo piatto CTL_BG, tracce sature e più scure senza bagliori,
+// testi in inchiostro, barra piena senza riflesso. Nello scuro identica a prima.
+private val SP_GREEN get() = CTL_T(C(0.24, 1.00, 0.43, 1.0), C(0.04, 0.56, 0.24, 1.0))
+private val SP_CYAN get() = CTL_T(C(0.24, 0.86, 1.00, 1.0), C(0.00, 0.50, 0.74, 1.0))
+private val SP_AMBER get() = CTL_T(C(0.95, 0.88, 0.35, 1.0), C(0.80, 0.55, 0.00, 1.0))
 private const val kBarW = 420.0
 private const val kBarH = 6.0
 private const val kBarY = 620.0
@@ -239,19 +242,19 @@ class CtlSplashView(frame: CGRect, version: String) : UIView(frame) {
     init {
         opaque = true; userInteractionEnabled = true      // durante la splash i tocchi non arrivano al monitor
         val W = frame.width; val H = frame.height
-        val cols = listOf(SP_GREEN, SP_CYAN, C(0.95, 0.88, 0.35, 1.0))
+        val cols = listOf(SP_GREEN, SP_CYAN, SP_AMBER)
         for (k in 0 until 3) {
             val col = cols[k]
             val l = CAShapeLayer.layer(); l.frame = bounds; l.path = pathFor(k).CGPath
             l.strokeColor = col.CGColor; l.fillColor = null; l.lineWidth = if (k == 0) 2.5 else 2.2
             l.lineJoin = kCALineJoinRound; l.lineCap = kCALineCapRound
-            l.shadowColor = col.CGColor; l.shadowRadius = 7.0; l.shadowOpacity = 0.55; l.shadowOffset = CGSizeZero   // alone leggero
+            l.shadowColor = col.CGColor; l.shadowRadius = 7.0; l.shadowOpacity = CTL_T(0.55, 0.0); l.shadowOffset = CGSizeZero   // alone leggero
             l.strokeEnd = 0.0
             lines.add(l)
             // punto luminoso in testa alla traccia
             val d = CALayer.layer(); d.bounds = CGRectMake(0, 0, 8, 8); d.cornerRadius = 4.0
-            d.backgroundColor = C(0.95, 1.0, 0.97, 1.0).CGColor
-            d.shadowColor = col.CGColor; d.shadowRadius = 8.0; d.shadowOpacity = 1.0; d.shadowOffset = CGSizeZero
+            d.backgroundColor = CTL_T(C(0.95, 1.0, 0.97, 1.0), col).CGColor
+            d.shadowColor = col.CGColor; d.shadowRadius = 8.0; d.shadowOpacity = CTL_T(1.0, 0.0); d.shadowOffset = CGSizeZero
             d.opacity = 0.0
             dots.add(d)
         }
@@ -269,28 +272,28 @@ class CtlSplashView(frame: CGRect, version: String) : UIView(frame) {
         fill.masksToBounds = true; fill.cornerRadius = kBarH / 2
         val grad = CAGradientLayer.layer(); grad.frame = CGRectMake(0, 0, kBarW, kBarH)
         grad.startPoint = CGPointMake(0, 0.5); grad.endPoint = CGPointMake(1, 0.5)
-        grad.colors = listOf(SP_GREEN.CGColor, SP_CYAN.CGColor)
+        grad.colors = if (CtlLight) listOf(CTL_TINT.CGColor, CTL_TINT.CGColor) else listOf(SP_GREEN.CGColor, SP_CYAN.CGColor)
         shine = CAGradientLayer.layer(); shine.frame = CGRectMake(-90, 0, 90, kBarH)
         shine.startPoint = CGPointMake(0, 0.5); shine.endPoint = CGPointMake(1, 0.5)
-        shine.colors = listOf(C(1.0, 1.0, 1.0, 0.0).CGColor, C(1.0, 1.0, 1.0, 0.75).CGColor, C(1.0, 1.0, 1.0, 0.0).CGColor)
+        shine.colors = listOf(C(1.0, 1.0, 1.0, 0.0).CGColor, C(1.0, 1.0, 1.0, CTL_T(0.75, 0.0)).CGColor, C(1.0, 1.0, 1.0, 0.0).CGColor)      // chiaro: niente riflesso
         // ANDROID: _track è lo strato della vista che disegna la barra (riempimento e riflesso ritagliati su `fill`)
         barView = CtlSplashBar(CGRectMake((W - kBarW) / 2, kBarY, kBarW, kBarH), fill, grad, shine)
         track = barView.layer; track.frame = CGRectMake((W - kBarW) / 2, kBarY, kBarW, kBarH)
-        track.backgroundColor = C(1.0, 1.0, 1.0, 0.10).CGColor; track.cornerRadius = kBarH / 2; track.masksToBounds = true
+        track.backgroundColor = CTL_HAIR(0.10).CGColor; track.cornerRadius = kBarH / 2; track.masksToBounds = true
         addSubview(barView)
 
         val num = UIFont.fontWithName("AvenirNext-Medium", 15)
         status = UILabel(CGRectMake((W - kBarW) / 2, kBarY + 14, kBarW - 60, 24))
         status.font = UIFont.fontWithName("AvenirNext-Regular", 15)
-        status.textColor = C(0.62, 0.66, 0.70, 1.0); status.backgroundColor = UIColor.clearColor
+        status.textColor = CTL_T(C(0.62, 0.66, 0.70, 1.0), CTL_INK2); status.backgroundColor = UIColor.clearColor
         addSubview(status)
         percent = UILabel(CGRectMake((W + kBarW) / 2 - 60, kBarY + 14, 60, 24))
         percent.font = num; percent.textAlignment = NSTextAlignmentRight
-        percent.textColor = C(0.80, 0.84, 0.88, 1.0); percent.backgroundColor = UIColor.clearColor
+        percent.textColor = CTL_T(C(0.80, 0.84, 0.88, 1.0), CTL_INK); percent.backgroundColor = UIColor.clearColor
         addSubview(percent)
         _version = UILabel(CGRectMake(W - 220, H - 34, 204, 20))
         _version.textAlignment = NSTextAlignmentRight; _version.font = UIFont.systemFontOfSize(13)
-        _version.textColor = C(0.40, 0.42, 0.45, 1.0); _version.backgroundColor = UIColor.clearColor
+        _version.textColor = CTL_T(C(0.40, 0.42, 0.45, 1.0), CTL_INK3); _version.backgroundColor = UIColor.clearColor
         _version.text = if (version.isNotEmpty()) "versione $version" else ""
         addSubview(_version)
     }
@@ -308,8 +311,11 @@ class CtlSplashView(frame: CGRect, version: String) : UIView(frame) {
         val g = ctx; val b = bounds; val W = b.width; val H = b.height
         g.clipToRect(b)
         // sfondo: sfumatura verticale + luce morbida dietro alla traccia
+        if (CtlLight) { g.setFillColor(CTL_BG); g.fillRect(b) }      // ANDROID (tema chiaro 14/12): fondo piatto, niente luce
+        else {
         g.drawLinearGradient(listOf(C(0.055, 0.075, 0.095, 1.0), C(0.020, 0.026, 0.034, 1.0)), null, CGPointMake(0, 0), CGPointMake(0, H))
         g.drawRadialGradient(listOf(C(0.10, 0.50, 0.36, 0.20), C(0.10, 0.50, 0.36, 0.0)), null, CGPointMake(W / 2, kBase), 540)
+        }
         // reticolo da monitor appena accennato, che sfuma verso i bordi
         val gy0 = 140.0; val gy1 = 428.0; val st = 32.0; val cy = (gy0 + gy1) / 2; val hh = (gy1 - gy0) / 2
         var x = 0.0
@@ -318,8 +324,8 @@ class CtlSplashView(frame: CGRect, version: String) : UIView(frame) {
             while (y < gy1) {
                 val fx = max(0.0, 1 - (abs(x - W / 2) / (W * 0.46)).pow(2.2)); val fx2 = max(0.0, 1 - (abs(x + st / 2 - W / 2) / (W * 0.46)).pow(2.2))
                 val fy = max(0.0, 1 - (abs(y + st / 2 - cy) / hh).pow(2.2)); val fy2 = max(0.0, 1 - (abs(y - cy) / hh).pow(2.2))
-                g.setFillColor(C(1.0, 1.0, 1.0, (if (fmod(x, 160.0) == 0.0) 0.06 else 0.03) * fx * fy)); g.fillRect(CGRectMake(x, y, 1, st))
-                g.setFillColor(C(1.0, 1.0, 1.0, 0.035 * fx2 * fy2)); g.fillRect(CGRectMake(x, y, st, 1))
+                g.setFillColor(CTL_T(C(1.0, 1.0, 1.0, (if (fmod(x, 160.0) == 0.0) 0.06 else 0.03) * fx * fy), CTL_NAVY_A((if (fmod(x, 160.0) == 0.0) 0.07 else 0.035) * fx * fy))); g.fillRect(CGRectMake(x, y, 1, st))
+                g.setFillColor(CTL_T(C(1.0, 1.0, 1.0, 0.035 * fx2 * fy2), CTL_NAVY_A(0.04 * fx2 * fy2))); g.fillRect(CGRectMake(x, y, st, 1))
                 y += st
             }
             x += st
@@ -330,13 +336,13 @@ class CtlSplashView(frame: CGRect, version: String) : UIView(frame) {
         val w1 = UkText.paint(f1).measureText("similFranz").toDouble(); val w2 = UkText.paint(f2).measureText(" Controller").toDouble()
         val tsw = w1 + w2
         val titleY = 446.0
-        g.drawText("similFranz", CGPointMake((W - tsw) / 2, titleY), f1, C(0.96, 0.97, 0.97, 1.0))
-        g.drawText(" Controller", CGPointMake((W - tsw) / 2 + w1, titleY), f2, C(0.04, 0.52, 1.0, 1.0))
+        g.drawText("similFranz", CGPointMake((W - tsw) / 2, titleY), f1, CTL_T(C(0.96, 0.97, 0.97, 1.0), CTL_INK))
+        g.drawText(" Controller", CGPointMake((W - tsw) / 2 + w1, titleY), f2, CTL_T(C(0.04, 0.52, 1.0, 1.0), CTL_TINT))
         var s = "La regia dell'istruttore per la simulazione sanitaria"
         val subY = 538.0
-        drawCentered(g, s, subY, W, UIFont.fontWithName("AvenirNext-Regular", 18), C(0.62, 0.66, 0.70, 1.0), 0.6)
+        drawCentered(g, s, subY, W, UIFont.fontWithName("AvenirNext-Regular", 18), CTL_T(C(0.62, 0.66, 0.70, 1.0), CTL_INK2), 0.6)
         s = "SIMULAZIONE  ·  NON PER USO CLINICO"
-        drawCentered(g, s, H - 34, W, UIFont.systemFontOfSize(13), C(0.45, 0.47, 0.50, 1.0), 1.6)
+        drawCentered(g, s, H - 34, W, UIFont.systemFontOfSize(13), CTL_T(C(0.45, 0.47, 0.50, 1.0), CTL_INK3), 1.6)
     }
 
     fun makeStatic() { traces.hidden = true; track.hidden = true; status.hidden = true; percent.hidden = true; _version.hidden = true }

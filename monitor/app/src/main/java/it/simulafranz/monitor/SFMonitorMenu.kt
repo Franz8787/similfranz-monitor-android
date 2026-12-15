@@ -16,6 +16,7 @@ private val MM_TEXT = UIColor.colorWithWhite(0.94, 1)
 private val MM_SUB = UIColor.colorWithWhite(0.62, 1)
 private val MM_GREEN = UIColor.colorWithRed(0.30, 0.88, 0.42)
 private val MM_RED = UIColor.colorWithRed(1.0, 0.45, 0.40)
+private val MM_AMBER2 = UIColor.colorWithRed(1.0, 0.78, 0.25)          // ANDROID (assistente 14/12)
 
 /** Il tasto ☰ con il pallino di stato. */
 class SFMenuButton(frame: CGRect) : UIButton(frame) {
@@ -125,6 +126,9 @@ class SFMonitorMenuPanel(private val host: UIView, private val m: MonitorViewCon
         y = row(y, "Volumi", "allarmi, battiti, voce", id = "MENU-VOLUMI") { close(); m.showVolumes() }
         y = tabletVolumeRow(y)
         if (SFBlocca.pronto(Uk.ctx)) y = row(y, "Spegni lo schermo", "si riaccende con il tasto Home (nel guscio: il tasto giallo)", arrow = false, id = "MENU-SPEGNI-SCHERMO") { close(); SFBlocca.spegni(Uk.ctx) }
+        // ANDROID (assistente del collegamento 14/12)
+        val (liv, ria) = SFAssistente.riassunto()
+        y = row(y, "Controlla il collegamento", ria, if (liv == 2) MM_RED else if (liv == 1) MM_AMBER2 else MM_TEXT, id = "MENU-CONTROLLA") { showControllo() }
         y = row(y, "Informazioni e collegamenti", "regia web, PIN, rete del tablet, versione", id = "MENU-RETI") { close(); m.showInfo() }      // ANDROID (audit 21/11): apre sempre (toggleInfo lo chiudeva se era già aperto)
         // ANDROID (aggiornamento con un clic 13/12)
         val nuova = SFAggiorna.updater?.knownNewer()
@@ -163,6 +167,65 @@ class SFMonitorMenuPanel(private val host: UIView, private val m: MonitorViewCon
         hint.textColor = MM_SUB; hint.font = UIFont.systemFontOfSize(13); hint.numberOfLines = 3; panel.addSubview(hint)
         y += 64
         y = row(y, "Rinomina, PIN e reti…", "pannello completo dei collegamenti", id = "MENU-PANNELLO") { close(); m.showInfo() }
+        fit(y + 8)
+    }
+
+    // ANDROID (assistente del collegamento 14/12): esito in verde/giallo/rosso e, per la prima cosa da sistemare, cosa fare
+    private fun showControllo() {
+        clear()
+        var y = header("Collegamento", true)
+        val wait = UILabel(CGRectMake(18, y + 4, pw - 36, 26)); wait.text = "Controllo in corso…"; wait.textColor = MM_SUB
+        wait.font = UIFont.boldSystemFontOfSize(17); panel.addSubview(wait); fit(y + 50)
+        SFAssistente.controllaOra { v ->
+            if (superview == null) return@controllaOra
+            clear()
+            y = header("Collegamento", true)
+            val (liv, ria) = SFAssistente.riassunto(v)
+            val col = listOf(MM_GREEN, MM_AMBER2, MM_RED)[liv]
+            val st = UILabel(CGRectMake(18, y + 2, pw - 36, 28)); st.text = (if (liv == 0) "● Collegamento diretto pronto" else "● " + ria.replaceFirstChar { it.uppercase() })
+            st.textColor = col; st.font = UIFont.boldSystemFontOfSize(19); st.accessibilityIdentifier = "CONTROLLA-ESITO"; panel.addSubview(st); y += 38
+            val primo = v.firstOrNull { it.sezione == 0 && it.livello > 0 && it.cosa != null }
+            if (primo != null) {
+                val f = UILabel(CGRectMake(18, y, pw - 36, 60)); f.text = "Da fare: " + primo.cosa; f.textColor = MM_TEXT; f.font = UIFont.systemFontOfSize(16)
+                f.numberOfLines = 3; f.accessibilityIdentifier = "CONTROLLA-PASSO"; panel.addSubview(f); y += 66
+            }
+            // ANDROID (tre sezioni 14/12, richiesta dell'utente): controller qui; regia web e aggiornamenti nelle loro pagine
+            y = voci(y, v.filter { it.sezione == 0 })
+            y += 6
+            // 15/12: il sottotitolo lungo era troncato («…verso il con…») nella larghezza della riga
+            y = row(y, "Riprova", "controlla di nuovo e misura il ritardo", arrow = false, id = "CONTROLLA-RIPROVA") { showControllo() }
+            val url = SFAssistente.indirizzoWeb()
+            y = row(y, "Regia web da PC", if (SFCanale.inPausa) "rete Wi-Fi in pausa per il controller" else url ?: "monitor senza rete Wi-Fi", id = "CONTROLLA-WEB") { showSezione(1, v) }
+            y = row(y, "Aggiornamenti", "installata la " + SFVersionShown() + (SFAggiorna.updater?.knownNewer()?.let { " · disponibile la $it" } ?: ""), id = "CONTROLLA-AGG") { showSezione(2, v) }
+            fit(y + 8)
+        }
+    }
+    private val MM_INFO = UIColor.colorWithWhite(0.80, 1)
+    /** voci di una sezione: pallino colorato (grigio = informazione) e, sotto, cosa fare */
+    private fun voci(y0: Double, v: List<SFAssistente.Voce>, conTesto: Boolean = false): Double {
+        var y = y0
+        for (x in v) {
+            val l = UILabel(CGRectMake(18, y, pw - 36, 22)); l.text = (if (x.livello < 0) "○ " else "● ") + x.titolo
+            l.textColor = if (x.livello < 0) MM_INFO else listOf(MM_GREEN, MM_AMBER2, MM_RED)[x.livello]
+            l.font = UIFont.systemFontOfSize(14); l.numberOfLines = 1; l.adjustsFontSizeToFitWidth = true; l.minimumScaleFactor = 0.6; panel.addSubview(l); y += 24
+            val c = x.cosa
+            if (conTesto && c != null) {
+                val n = c.split("\n").sumOf { 1 + it.length / 46 }
+                val t = UILabel(CGRectMake(32, y, pw - 50, 18.0 * n)); t.text = c; t.textColor = MM_SUB; t.font = UIFont.systemFontOfSize(13); t.numberOfLines = n
+                panel.addSubview(t); y += 18.0 * n + 6
+            }
+        }
+        return y
+    }
+    /** pagina di una sezione (1 regia web da PC, 2 aggiornamenti) */
+    private fun showSezione(s: Int, tutte: List<SFAssistente.Voce>) {
+        clear()
+        var y = header(if (s == 1) "Regia web da PC" else "Aggiornamenti", true) { showControllo() }
+        val v = if (s == 1 || s == 2) SFAssistente.diagnosi().filter { it.sezione == s } else tutte.filter { it.sezione == s }
+        y = voci(y + 2, v, true) + 4
+        if (s == 1 && SFCanale.inPausa) y = row(y, "Usa la regia web adesso", "la rete Wi-Fi torna: apri la pagina dal computer entro 2 minuti", MM_GREEN, false, "WEB-USA") {
+            SFAssistente.usaRegiaWeb(); Uk.after(4.0) { if (superview != null) showSezione(1, tutte) } }
+        if (s == 2) y = row(y, "Apri gli aggiornamenti", "controlla da internet e aggiorna", MM_GREEN, id = "AGG-APRI") { SFAggiorna.manuale(); showUpdates(true) }
         fit(y + 8)
     }
 

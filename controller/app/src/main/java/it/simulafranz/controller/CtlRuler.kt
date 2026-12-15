@@ -106,25 +106,29 @@ class CtlRuler(frame: CGRect, val spec: RulerSpec, color0: UIColor, val compact:
     private var animFrom = 0.0; private var animTo = 0.0; private var animT0 = 0.0; private var animDur = 0.0; private var animFinal = false
 
     // --- risorse di disegno (create una volta) ---
-    private val bgC = CtlRGB(0.043, 0.063, 0.090)
+    // ANDROID (tema chiaro 14/12): nel chiaro il righello è una superficie incassata grigio-azzurra (CTL_CARD2) dentro la carta
+    // bianca; tacche e numeri in inchiostro blu-notte, zone tinte opache (colore al 16 % sul bianco) con il nome nel colore scurito
+    // fino a 4,5:1; la linea «adesso» è inchiostro scuro con la pillola scura e il testo bianco. Nello scuro tutto come prima.
+    private val bgC = CTL_T(CtlRGB(0.043, 0.063, 0.090), CTL_CARD2)
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bgC.argb }
-    private val outRange = Paint().apply { color = UIColor.colorWithWhite(0, 0.55).argb }
-    private val tickP = Paint().apply { color = UIColor.colorWithWhite(1, 0.32).argb }
-    private val tickMajor = Paint().apply { color = UIColor.colorWithWhite(1, 0.85).argb }
+    private val outRange = Paint().apply { color = CTL_T(UIColor.colorWithWhite(0, 0.55), CTL_NAVY_A(0.10)).argb }
+    private val tickP = Paint().apply { color = CTL_T(UIColor.colorWithWhite(1, 0.32), CTL_NAVY_A(0.40)).argb }
+    private val tickMajor = Paint().apply { color = CTL_T(UIColor.colorWithWhite(1, 0.85), CTL_INK2).argb }
     private val numP = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { color = CTL_INK.argb; textSize = 15f; typeface = Typeface.create("sans-serif", Typeface.BOLD); textAlign = Paint.Align.CENTER }
-    private val zoneFill = arrayOf(Paint().apply { color = CTL_GREEN.colorWithAlphaComponent(0.15).argb },
-                                   Paint().apply { color = CTL_AMBER.colorWithAlphaComponent(0.15).argb },
-                                   Paint().apply { color = CTL_RED.colorWithAlphaComponent(0.20).argb })
-    private val zoneText = arrayOf(CtlRGB(0.62, 0.94, 0.71), CtlRGB(1.0, 0.82, 0.54), CtlRGB(1.0, 0.67, 0.64)).map {
+    private val zoneFill = arrayOf(Paint().apply { color = CtlTintBg(CTL_GREEN, 0.15, 0.13).argb },
+                                   Paint().apply { color = CtlTintBg(CTL_AMBER, 0.15, 0.15).argb },
+                                   Paint().apply { color = CtlTintBg(CTL_RED, 0.20, 0.14).argb })
+    private val zoneText = (if (CtlLight) arrayOf(CtlTintInk(CTL_GREEN, 0.13), CtlTintInk(CTL_AMBER, 0.15), CtlTintInk(CTL_RED, 0.14))
+                            else arrayOf(CtlRGB(0.62, 0.94, 0.71), CtlRGB(1.0, 0.82, 0.54), CtlRGB(1.0, 0.67, 0.64))).map {
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { color = it.argb; textSize = 13f; typeface = Typeface.create("sans-serif", Typeface.BOLD); textAlign = Paint.Align.CENTER }
     }.toTypedArray()
-    private val zoneSep = Paint().apply { color = UIColor.colorWithWhite(1, 0.14).argb }
+    private val zoneSep = Paint().apply { color = CTL_HAIR(0.14).argb }
     private val limFlag = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CTL_RED.argb }
     private val idxFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color0.argb }
-    private val nowP = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = UIColor.whiteColor.argb }
-    private val nowText = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = CTL_ON_LIGHT.argb; textSize = 11f; typeface = Typeface.create("sans-serif", Typeface.BOLD); textAlign = Paint.Align.CENTER }
-    private val hintBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = bgC.colorWithAlphaComponent(0.94).argb }
-    private val hintText = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = CtlRGB(0.84, 0.87, 0.91).argb; textSize = 12f; typeface = Typeface.create("sans-serif", Typeface.BOLD); textAlign = Paint.Align.CENTER }
+    private val nowP = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = CTL_T(UIColor.whiteColor, CTL_INK).argb }
+    private val nowText = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = CTL_T(CTL_ON_LIGHT, UIColor.whiteColor).argb; textSize = 11f; typeface = Typeface.create("sans-serif", Typeface.BOLD); textAlign = Paint.Align.CENTER }
+    private val hintBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = bgC.colorWithAlphaComponent(0.94).argb }      // ANDROID (tema chiaro 14/12): bgC segue il tema
+    private val hintText = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = CTL_T(CtlRGB(0.84, 0.87, 0.91), CTL_INK2).argb; textSize = 12f; typeface = Typeface.create("sans-serif", Typeface.BOLD); textAlign = Paint.Align.CENTER }
     private val edgeL = Paint(); private val edgeR = Paint()
     private val clip = Path(); private val tri = Path(); private val limTri = Path()
     private val rf = RectF()
@@ -331,7 +335,10 @@ class CtlRuler(frame: CGRect, val spec: RulerSpec, color0: UIColor, val compact:
         c.drawRect(cx - 1.5f, 10f, cx + 1.5f, nt, idxFill); c.drawRect(cx - 1.5f, numBase + 3f, cx + 1.5f, h, idxFill)
         tri.reset(); tri.moveTo(cx - 9f, 0f); tri.lineTo(cx + 9f, 0f); tri.lineTo(cx, 12f); tri.close()
         c.drawPath(tri, idxFill)
-        if (!hintDone && !compact) {
+        // 15/12: durante una transizione «‹ trascina ›» copriva l'etichetta «adesso» (valore vero, più utile): lì il suggerimento si salta
+        val nowX = nowValue?.let { xOf(it, cx, k).coerceIn(4f, w - 4f) }
+        val nowUnderHint = nowX != null && abs(nowX - cx) > 3 && nowX + 25f > cx - 14 - hintW && nowX - 25f < cx - 14
+        if (!hintDone && !compact && !nowUnderHint) {
             rf.set(cx - 14 - hintW, 2f, cx - 14, 20f); c.drawRoundRect(rf, 5f, 5f, hintBg)
             c.drawText(HINT, cx - 14 - hintW / 2, 15.5f, hintText)
         }
@@ -345,11 +352,11 @@ class CtlRuler(frame: CGRect, val spec: RulerSpec, color0: UIColor, val compact:
  * 30 punti con il bordo, zona sensibile alta quanto la vista (≥ 44 punti). Stesse azioni di UISlider (ValueChanged / TouchUp).
  */
 class CtlSlider(frame: CGRect, color: UIColor) : UISlider(frame) {
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = CtlRGB(0.075, 0.09, 0.115).argb }
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = CTL_T(CtlRGB(0.075, 0.09, 0.115), CTL_TRACK).argb }      // ANDROID (tema chiaro 14/12): gettoni
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.argb }
-    private val knob = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = CTL_INK.argb }
+    private val knob = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = CTL_T(CTL_INK, UIColor.whiteColor).argb }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.argb; style = Paint.Style.STROKE; strokeWidth = 3f }
-    private val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = UIColor.colorWithWhite(1, 0.25).argb; strokeWidth = 1.2f }
+    private val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = CTL_HAIR(0.25).argb; strokeWidth = 1.2f }
     private val rf = RectF()
     init { minimumTrackTintColor = UIColor.clearColor; maximumTrackTintColor = UIColor.clearColor }
     override fun drawRect(ctx: CGContext, rect: CGRect) {

@@ -1953,7 +1953,7 @@ class SimulationState(deviceId: String? = "monitor-01") {
     // ANDROID (funzioni 21/11): chiamata quando cambia padsLive() (piastre sul paziente o, con cable = true, il cavo)
     private fun defibPadsChanged(cable: Boolean = false) {
         if (padsLive()) {
-            defibLog(if (cable) "Cavo delle piastre collegato" else "Piastre applicate", false)
+            defibLog(if (cable) "Cavo delle piastre collegato" else "Piastre applicate", SLCommandSource.current() != null)   // 15/12: dalla regia = istruttore
             if (dMode == SLDefibAED && aedPhase == SLAedPads) {
                 aedStartAnalysis("Analisi del ritmo in corso. Non toccare il paziente.")
             }
@@ -3014,7 +3014,7 @@ class SimulationState(deviceId: String? = "monitor-01") {
                 val was = padsLive()
                 padsOn = on
                 if (was != padsLive()) defibPadsChanged()
-                else { defibLog(if (on) "Piastre applicate (cavo scollegato)" else "Piastre staccate", false); if (!on) padsPoor = false }   // ANDROID (21/11)
+                else { defibLog(if (on) "Piastre applicate (cavo scollegato)" else "Piastre staccate", SLCommandSource.current() != null); if (!on) padsPoor = false }   // ANDROID (21/11)
             }
         }
         else if (sensor == SLSensorOxi) { if (on && !oxiOn) oxiConnAt = clock(); oxiOn = on }

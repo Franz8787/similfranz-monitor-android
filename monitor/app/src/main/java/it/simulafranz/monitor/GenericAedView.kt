@@ -460,7 +460,10 @@ class GenericAedView(frame: CGRect, state: SimulationState, engine: WaveformEngi
         // spia del passo in corso: 2 piastre, 3 analisi (non toccare), 4 scarica
         val stepOn = if (!_on) -1 else (if (d.aedPhase == SLAedPads || !conn) 1 else (if (d.aedPhase == SLAedAnalyzing || d.aedPhase == SLAedCharging) 2 else (if (d.aedPhase == SLAedReady) 3 else -1)))
         // ANDROID (DAE generico 21/11): la spia "non toccare" (passo di analisi) si accende ambra, le altre verdi
-        for (i in 0 until 4) GASetBg(_stepLed[i], if (i == stepOn) (if (i == 2) GA(255, 186, 60) else GA(110, 255, 150)) else GA_STEPOFF)
+        // 15/12: con il DAE carico («ALLONTANARSI») resta accesa anche la spia «non toccare», come dice la sua scritta
+        // («durante l'analisi e la scarica»): prima si spegneva proprio al momento della scarica
+        val handsOff = _on && conn && d.aedPhase == SLAedReady
+        for (i in 0 until 4) GASetBg(_stepLed[i], if (i == stepOn || (i == 2 && handsOff)) (if (i == 2) GA(255, 186, 60) else GA(110, 255, 150)) else GA_STEPOFF)
     }
 
 

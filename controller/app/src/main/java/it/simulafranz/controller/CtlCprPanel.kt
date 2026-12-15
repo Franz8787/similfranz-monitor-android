@@ -55,7 +55,7 @@ class CtlCprPanel(frame: CGRect, private val m: CtlModel) : UIView(frame) {
     private var styleKey = ""
 
     init {
-        backgroundColor = UIColor.colorWithWhite(0, 0.45)
+        backgroundColor = CTL_SCRIM(0.45)      // ANDROID (tema chiaro 14/12): velo nel tema
         val cx = Math.max(8.0, Math.min(frame.width - PW - 8, (frame.width - PW) / 2))
         card = CtlCard(CGRectMake(cx, Math.floor((frame.height - PH) / 2), PW, PH))
         card.layer.borderWidth = 1.5; card.layer.borderColor = CTL_ORANGE.colorWithAlphaComponent(0.55).CGColor
@@ -80,12 +80,13 @@ class CtlCprPanel(frame: CGRect, private val m: CtlModel) : UIView(frame) {
         // sotto, quando l'EtCO2 non è impostata a mano: quando si vede l'effetto
         hint = CtlLabel(CGRectMake(X + 4, 130, W - 8, 34), "Stima a regime: sul monitor si vede in 20–30 s. L'EtCO₂ compare solo con le ventilazioni.", 12.0, false, CTL_INK3)
         hint.numberOfLines = 2; card.addSubview(hint)
-        manual = UIView(CGRectMake(X, 128, W, 40)); manual.backgroundColor = CtlRGB(0.24, 0.17, 0.02); manual.layer.cornerRadius = 9.0
-        manual.layer.borderWidth = 1.0; manual.layer.borderColor = CTL_YELLOW.colorWithAlphaComponent(0.7).CGColor; card.addSubview(manual)
-        manualText = CtlLabel(CGRectMake(12, 0, W - 24 - 180, 40), "", 13.0, true, CtlRGB(1.0, 0.9, 0.6)); manualText.adjustsFontSizeToFitWidth = true; manualText.minimumScaleFactor = 0.75
+        manual = UIView(CGRectMake(X, 128, W, 40)); manual.backgroundColor = CTL_T(CtlRGB(0.24, 0.17, 0.02), CTL_WARN_LIGHT_BG);      // ANDROID (tema chiaro 14/12): avviso ambra nel tema
+         manual.layer.cornerRadius = 9.0
+        manual.layer.borderWidth = 1.0; manual.layer.borderColor = CTL_YELLOW_FILL.colorWithAlphaComponent(0.7).CGColor; card.addSubview(manual)
+        manualText = CtlLabel(CGRectMake(12, 0, W - 24 - 180, 40), "", 13.0, true, CTL_T(CtlRGB(1.0, 0.9, 0.6), CTL_WARN_INK_LIGHT)); manualText.adjustsFontSizeToFitWidth = true; manualText.minimumScaleFactor = 0.75
         manual.addSubview(manualText)
         val back = CtlButton.buttonWithTitle("Torna al modello", CtlButtonFilled, CTL_YELLOW, CGRectMake(W - 6 - 170, 4, 170, 32)) { backToModel() }
-        back.titleLabel.font = UIFont.boldSystemFontOfSize(14); back.maxLines = 1; back.setTitleColor(CtlRGB(0.10, 0.08, 0.0), UIControlStateNormal)
+        back.titleLabel.font = UIFont.boldSystemFontOfSize(14); back.maxLines = 1; back.setTitleColor(CTL_ON_WARN, UIControlStateNormal)
         back.accessibilityIdentifier = "cpr.model"; manual.addSubview(back)
 
         // ANDROID (EtCO2 visibile 24/11): chi ventila durante l'arresto (decide quando compare l'EtCO2)
@@ -304,9 +305,11 @@ class CtlCprPanel(frame: CGRect, private val m: CtlModel) : UIView(frame) {
     // MARK: - aggiornamento (a ogni stato del monitor)
     private fun paint(b: CtlButton, on: Boolean, good: Boolean) {
         val c = if (good) CTL_GREEN else CTL_ORANGE
-        b.setStyle(if (on) CtlButtonFilled else CtlButtonQuiet, c)
-        b.setTitleColor(if (on) CtlRGB(0.04, 0.08, 0.04) else CTL_INK, UIControlStateNormal)
-        b.layer.borderWidth = if (on) 0.0 else 1.5
+        // ANDROID (tema chiaro 14/12): la qualità scelta è una SCELTA (Chosen: nello scuro pieno come prima, nel chiaro tinta con il
+        // filo); nel chiaro le altre senza filo
+        b.setStyle(if (on) CtlButtonChosen else CtlButtonQuiet, c)
+        b.setTitleInk(if (on) CTL_ON_GREEN else CTL_INK)
+        b.layer.borderWidth = if (CtlLight) (if (on) 1.5 else 0.0) else (if (on) 0.0 else 1.5)
         b.layer.borderColor = c.colorWithAlphaComponent(if (on) 0.8 else 0.45).CGColor
     }
     private fun refreshRate() {
@@ -338,13 +341,13 @@ class CtlCprPanel(frame: CGRect, private val m: CtlModel) : UIView(frame) {
         val lf = local["fatigue"]
         val fat = if (lf != null && CACurrentMediaTime() - lf.second < 2.5) 0.0 else cpD(s["cpr_fatigue"], 0.0).coerceIn(0.0, 1.0)
         fatFill.frame = CGRectMake(0, 0, fatBar.bounds.width * fat, 12)
-        fatFill.backgroundColor = if (fat > 0.8) CTL_ORANGE else if (fat > 0.5) CTL_YELLOW else CTL_GREEN
+        fatFill.backgroundColor = if (fat > 0.8) CTL_ORANGE else if (fat > 0.5) CTL_YELLOW_FILL else CTL_GREEN
         val adv = fat >= 0.99
         fatText.text = if (adv) cpF("%d%% · Cambio consigliato (ogni 2 minuti)", Math.round(fat * 100)) else cpF("%d%% · si cambia ogni 2 minuti", Math.round(fat * 100))
         fatText.textColor = if (adv) CTL_ORANGE else CTL_INK2; fatText.font = if (adv) UIFont.boldSystemFontOfSize(12.5) else UIFont.systemFontOfSize(12.5)
         changeBtn.setStyle(if (adv) CtlButtonFilled else CtlButtonQuiet, CTL_ORANGE)
-        changeBtn.setTitleColor(if (adv) CtlRGB(0.10, 0.06, 0.0) else CTL_INK, UIControlStateNormal)
-        changeBtn.layer.borderWidth = if (adv) 0.0 else 1.5; changeBtn.layer.borderColor = CTL_ORANGE.colorWithAlphaComponent(0.6).CGColor
+        changeBtn.setTitleColor(if (adv) CTL_ON_ORANGE else CTL_INK, UIControlStateNormal)
+        changeBtn.layer.borderWidth = if (adv || CtlLight) 0.0 else 1.5; changeBtn.layer.borderColor = CTL_ORANGE.colorWithAlphaComponent(0.6).CGColor
         // effetto atteso e EtCO2 a mano
         val active = cprActive()
         effect.text = expected(s, active, shownRate(), d, rc, h, fat)
@@ -357,8 +360,8 @@ class CtlCprPanel(frame: CGRect, private val m: CtlModel) : UIView(frame) {
         val key = if (active) "stop" else "go"
         if (key != styleKey) {
             styleKey = key
-            if (active) { stopBtn.setStyle(CtlButtonFilled, CTL_RED); stopBtn.setTitleColor(UIColor.whiteColor, UIControlStateNormal); stopBtn.setTitle("Interrompi RCP", UIControlStateNormal) }
-            else { stopBtn.setStyle(CtlButtonFilled, CTL_GREEN); stopBtn.setTitleColor(CtlRGB(0.04, 0.08, 0.04), UIControlStateNormal); stopBtn.setTitle("Riprendi la RCP", UIControlStateNormal) }
+            if (active) { stopBtn.setStyle(CtlButtonFilled, CTL_RED); stopBtn.setTitleColor(CTL_ON_DARK, UIControlStateNormal); stopBtn.setTitle("Interrompi RCP", UIControlStateNormal) }
+            else { stopBtn.setStyle(CtlButtonFilled, CTL_GREEN); stopBtn.setTitleColor(CTL_ON_GREEN, UIControlStateNormal); stopBtn.setTitle("Riprendi la RCP", UIControlStateNormal) }
         }
     }
 

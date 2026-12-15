@@ -8,7 +8,50 @@ punta sempre all'ultima).
 
 ## [Non ancora rilasciato]
 
-## [1.0.2] · 2026-12-14
+## [1.0.15] · 2026-12-15
+
+Raccoglie le versioni dalla 1.0.3 alla 1.0.14, servite solo per le prove sui tablet. Si installa da sola sopra la 1.0.2.
+
+### Aggiunto
+- **Il controller si aggiorna dal monitor, da solo.** Quando il monitor si aggiorna tiene da parte anche il controller
+  della stessa versione, già controllato; appena un controller più vecchio si collega, una schermata a tutto schermo
+  dice «Passo 1 di 2 · Scarico… dal monitor» e «Passo 2 di 2 · Tocca «Installa»». Al controller non serve internet.
+  Mai a scenario avviato. *Perché:* monitor e controller devono restare alla stessa versione senza che nessuno debba
+  ricordarsene o portare il controller su una rete con internet.
+- Controller: tasto **«Aggiornamenti»** nella schermata «Scegli il monitor». *Perché:* prima, senza un monitor
+  collegato, il controller non aveva modo di aggiornarsi.
+- Monitor: **☰ › Controlla il collegamento** ha tre parti: collegamento diretto con il controller, **Regia web da PC**
+  (indirizzo e istruzioni; solo da computer con il browser) e **Aggiornamenti**. Il riassunto conta solo il
+  collegamento con il controller. *Perché:* una rete Wi-Fi® assente non è un problema per chi non usa la regia web.
+- Controller: **aspetto chiaro** («Monitor ⋯ › Aspetto»), progettato per gli ambienti molto illuminati; lo segue anche
+  Storia Sim. *Perché:* in una sala luminosa il fondo scuro si legge male.
+- Controller: tasto **«Movimenti»** fra le azioni rapide (movimenti del paziente, ambulanza in movimento).
+  *Perché:* sono artefatti che si usano durante lo scenario e stavano in fondo a un menu.
+
+### Cambiato
+- Controller: la tessera del respiro si chiama **Respiro/Ventilazione** e contiene ventilatore e pallone; linea
+  arteriosa, PVC e PPV si aprono dalla tessera della **pressione**; la temperatura centrale dalla tessera della
+  temperatura. La voce «Linee e ventilazione» non c'è più. *Perché:* ogni funzione avanzata sta accanto al parametro
+  a cui si riferisce.
+- Controller: nella barra di stato il tocco su **VOLUME** apre i volumi e quello su **SEGNALE** apre «Controlla il
+  collegamento»; il fulmine della carica si vede anche a batteria quasi scarica.
+- Il controllo automatico delle versioni parte appena il monitor autorizza il controller.
+
+### Corretto
+- Aggiornamento del controller attraverso il monitor: falliva con «Nessun collegamento a internet» quando il monitor
+  aveva messo in pausa la sua rete Wi-Fi®, e a volte con «Il file scaricato non corrisponde». Ora il monitor scarica e
+  controlla il file per intero prima di passarlo, e non mette in pausa la rete mentre scarica.
+- «Aggiorna monitor e controller» diceva «Non ci sono versioni più nuove» con una versione appena pubblicata.
+- Monitor: la rete Wi-Fi® risultava «in pausa» anche quando era collegata; il nome della rete compariva come
+  «<unknown ssid>».
+- Regia web: istruzioni della pagina di accesso corrette; messaggi chiari quando il monitor non risponde.
+- Layout DAE: la spia «Non toccare il paziente» resta accesa al momento della scarica.
+- Controller: doppio tocco su «Avvia» e sulle voci del registro, testi tagliati, registro delle piastre attribuito
+  all'istruttore quando le applica dalla regia.
+
+Dettagli e come aggiornare: [note della versione 1.0.15](https://github.com/Franz8787/similfranz-monitor-android/releases/tag/v1.0.15).
+
+## [1.0.2] · 2026-12-13
 
 Prima versione 1.0 pubblica: raccoglie tutto quello che è stato fatto dopo la 0.2.1 (le versioni intermedie, dalla 0.2.2
 alla 1.0.1, sono servite solo per le prove sui tablet). **Dalla 0.2.1 si aggiorna a mano una volta** (APK della

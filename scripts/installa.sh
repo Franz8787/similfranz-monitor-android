@@ -13,7 +13,16 @@ n=$(adb devices | grep -c -E '\sdevice$' || true)
 [ "$n" -gt 1 ] && [ -z "$ANDROID_SERIAL" ] && { echo "Più tablet collegati: scegli con ANDROID_SERIAL=<seriale> (vedi adb devices)" >&2; exit 1; }
 PKG=it.simulafranz.$APP
 adb install -r "$APK"
-adb shell pm grant $PKG android.permission.ACCESS_FINE_LOCATION || true   # Android 9 lo chiede per Wi-Fi Direct
+SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"; SDK="${SDK:-28}"
+# Wi-Fi Direct: posizione fino ad Android 12 (il monitor la usa anche per l'elenco delle reti), da Android 13
+# «Dispositivi Wi-Fi nelle vicinanze»
+if [ "$APP" = monitor ] || [ "$SDK" -le 32 ]; then
+  adb shell pm grant $PKG android.permission.ACCESS_FINE_LOCATION || true
+  [ "$SDK" -ge 31 ] && { adb shell pm grant $PKG android.permission.ACCESS_COARSE_LOCATION || true; }
+fi
+[ "$SDK" -ge 33 ] && { adb shell pm grant $PKG android.permission.NEARBY_WIFI_DEVICES || true; }
+# aggiornamento con un clic: l'app può installare il proprio aggiornamento (Android chiede comunque «Installa»)
+adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow || true
 if [ "$APP" = monitor ]; then
   # «Sala» (audio e video in diretta per il controller): si apre solo quando lo chiedi tu dalla regia
   adb shell pm grant $PKG android.permission.CAMERA || true
@@ -30,7 +39,10 @@ if [ "$APP" = monitor ]; then
   adb shell dumpsys deviceidle whitelist +$PKG >/dev/null 2>&1 || true      # fuori dall'ottimizzazione della batteria
   adb shell cmd appops set $PKG RUN_IN_BACKGROUND allow >/dev/null 2>&1 || true
 else
-  # Storia Sim: i PDF vanno in Documenti/Storia Sim
+  :
+fi
+# Storia Sim e registro tecnico in Documenti: permesso solo fino ad Android 10 (da Android 11 non serve)
+if [ "$SDK" -le 29 ]; then
   adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE || true
   adb shell pm grant $PKG android.permission.READ_EXTERNAL_STORAGE || true
 fi

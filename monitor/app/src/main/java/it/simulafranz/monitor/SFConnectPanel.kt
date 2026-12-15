@@ -101,6 +101,9 @@ class SFConnectPanel(screen: CGRect) : UIView(CGRectMake(floor((screen.width - k
         // ANDROID (registro tecnico 13/12): dove sta il registro tecnico (sola lettura)
         val reg = label(CGRectMake(kPW - 520, 38, 500, 16), main, 12, false, CP_GREY); reg.textAlignment = NSTextAlignmentRight
         reg.text = "Registro tecnico: " + SFRegistroAndroid.dove; reg.accessibilityIdentifier = "INFO-REGISTRO"
+        // ANDROID (canale unico 14/12): rete di casa in pausa o su un canale diverso dal collegamento col controller
+        canale = label(CGRectMake(kPW - 520, 2, 500, 15), main, 12, false, CP_AMBER); canale.textAlignment = NSTextAlignmentRight
+        canale.accessibilityIdentifier = "INFO-CANALE"
 
         // chi comanda adesso
         val strip = card(CGRectMake(20, 56, kPW - 40, 42), main)
@@ -189,7 +192,9 @@ class SFConnectPanel(screen: CGRect) : UIView(CGRectMake(floor((screen.width - k
 
     // MARK: - Pagina principale
 
+    private lateinit var canale: UILabel
     fun refresh() {
+        canale.text = SFCanale.nota ?: ""
         val d = info?.invoke() ?: emptyMap()
         val ip = d["ip"] as? String; val pin = (d["pin"] as? String) ?: "?"
         var port = (d["port"] as? Number)?.toInt() ?: 0; if (port == 0) port = 8080

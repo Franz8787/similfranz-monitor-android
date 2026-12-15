@@ -121,7 +121,9 @@ class SFGitHubSource(private val repo: String, private val token: String?, priva
 
 /** il monitor fa da ponte per il controller collegato alla sua rete (che non ha internet). `open` apre la richiesta
  *  sul collegamento col monitor (null = non collegati). */
-class SFRelaySource(private val opener: (path: String) -> HttpURLConnection?) : SFUpdateSource {
+// 15/12: fresh = controllo chiesto a mano dall'utente (il monitor prova prima internet, se la sua scorta non ha nulla di più
+// nuovo di code, il versionCode di chi chiede); senza fresh il monitor risponde dalla scorta, senza toccare la rete di casa
+class SFRelaySource(private val fresh: Boolean = false, private val code: Int = 0, private val opener: (path: String) -> HttpURLConnection?) : SFUpdateSource {
     private fun connect(path: String): HttpURLConnection {
         val c = opener(path) ?: throw SFUpdateError("Il monitor non risponde. Riprova.")
         val code = c.responseCode
@@ -130,7 +132,7 @@ class SFRelaySource(private val opener: (path: String) -> HttpURLConnection?) : 
         throw SFUpdateError(if (code == 404) "Il monitor collegato non sa ancora passare gli aggiornamenti: aggiorna prima il monitor (☰ › Aggiornamenti)." else "Il monitor ha risposto con l'errore $code.")
     }
     override fun manifestText(): String {
-        val t = String(sfReadAll(connect("/api/v1/update/manifest")), Charsets.UTF_8)
+        val t = String(sfReadAll(connect("/api/v1/update/manifest" + (if (fresh) "?fresh=1&code=$code" else if (code > 0) "?code=$code" else ""))), Charsets.UTF_8)
         val e = try { val j = JSONObject(t); if (j.has("schema")) "" else j.optString("error") } catch (x: Exception) { "" }
         if (e.isNotEmpty()) throw SFUpdateError("Dal monitor: $e")
         return t
@@ -253,7 +255,8 @@ object SFNetUpdate {
             }
         }
         receiver = r
-        app.registerReceiver(r, IntentFilter(ACTION))
+        // ANDROID (target 34, 14/12): ricevitore non esportato (l'esito arriva dal PendingIntent dell'app stessa)
+        SFCompat.registra(app, r, IntentFilter(ACTION))
         val pi = app.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(app.packageName); params.setSize(apk.length())
@@ -261,7 +264,7 @@ object SFNetUpdate {
         val s = pi.openSession(id)
         try {
             s.openWrite("similfranz.apk", 0, apk.length()).use { out -> apk.inputStream().use { it.copyTo(out, 65536) }; s.fsync(out) }
-            val pending = PendingIntent.getBroadcast(app, id, Intent(ACTION).setPackage(app.packageName), PendingIntent.FLAG_UPDATE_CURRENT)
+            val pending = PendingIntent.getBroadcast(app, id, Intent(ACTION).setPackage(app.packageName), PendingIntent.FLAG_UPDATE_CURRENT or SFCompat.modificabile)      // Android 12+: Android ci scrive l'esito
             s.commit(pending.intentSender)
         } catch (e: Exception) { try { s.abandon() } catch (x: Exception) {}; throw e } finally { try { s.close() } catch (e: Exception) {} }
     }
@@ -306,7 +309,9 @@ class SFUpdater(private val ctx: Context, val app: String, val edition: String, 
         // la finestra «Installa» di Android copre l'app: quando l'app torna a schermo e nessuno ha annullato, Android sta
         // installando (pochi secondi, poi l'app viene chiusa e riaperta). Si dice a schermo, così non sembra bloccata.
         (ctx.applicationContext as? android.app.Application)?.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(a: android.app.Activity) { if (stage == Stage.CONFIRM) Uk.after(0.7) { if (stage == Stage.CONFIRM) set(Stage.INSTALLING) } }
+            override fun onActivityResumed(a: android.app.Activity) { if (stage == Stage.CONFIRM) Uk.after(0.7) { if (stage == Stage.CONFIRM) { set(Stage.INSTALLING)
+                // 15/12: se dopo 90 s l'app è ancora qui l'installazione non è partita (finestra chiusa con Home o Indietro): niente schermata bloccata
+                Uk.after(90.0) { if (stage == Stage.INSTALLING) set(Stage.ERROR, "L'installazione non è partita. Riprova e tocca «Installa» nella finestra di Android.") } } } }
             override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
             override fun onActivityStarted(a: android.app.Activity) {}
             override fun onActivityPaused(a: android.app.Activity) {}

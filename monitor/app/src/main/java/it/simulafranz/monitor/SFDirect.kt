@@ -24,6 +24,7 @@ import it.simulafranz.core.SFLog
 import it.simulafranz.uk.CACurrentMediaTime
 import it.simulafranz.uk.NSTimer
 import it.simulafranz.uk.Uk
+import it.simulafranz.uk.SFCompat
 import java.util.Locale
 
 private const val kService = "_sfmonitor._tcp"           // stesso valore in SFLink.kt (controller)
@@ -55,11 +56,26 @@ class SFDirect(private val ctx: Context) {
     @Synchronized fun noteClient(name: String) {
         val now = CACurrentMediaTime()
         val first = seen.values.none { now - it <= 6 }
-        seen[name] = now
+        seen[name] = now; everClient = true
         if (first) Uk.async { quiet() }
     }
     @Synchronized fun peers(): List<String> { val now = CACurrentMediaTime(); seen.entries.removeAll { now - it.value > 6 }; return seen.keys.toList() }
     @Synchronized private fun hasClient(): Boolean { val now = CACurrentMediaTime(); return seen.values.any { now - it <= 6 } }
+    /** ANDROID (canale unico 14/12): un controller nativo collegato in diretto (richiesta negli ultimi 6 s), per SFCanale */
+    fun hasClientNow(): Boolean = hasClient()
+    /** ANDROID (assistente del collegamento 14/12): controlla subito il gruppo (lo crea se manca) */
+    fun controlla() { if (running && !sleeping) ensureGroup() }
+    /** ANDROID (canale unico 14/12): frequenza del gruppo in MHz (solo da Android 10: WifiP2pGroup.frequency; 0 = non si sa) */
+    @Volatile var groupFreq = 0; private set
+    /** ANDROID (canale unico 14/12): chiude e ricrea il gruppo (mai con un controller): con la rete di casa già collegata il
+     *  framework lo rimette sul suo canale, se permesso (vedi SFCanale) */
+    fun ricreaGruppo() {
+        val p = p2p ?: return; val ch = channel ?: return
+        if (!running || sleeping || yielding || creating || hasClient()) return
+        try { p.clearLocalServices(ch, null); p.stopPeerDiscovery(ch, null); p.removeGroup(ch, null) } catch (e: Exception) {}
+        searching = false; service = null; groupFreq = 0
+        Uk.after(2.0) { ensureGroup() }
+    }
     private var searching = false
     // ANDROID (consumi 29/11): «a riposo» = app non a schermo e nessun controller da 10 minuti (lo decide MainActivity). La rete
     // Wi-Fi Direct viene chiusa: da proprietario del gruppo il tablet trasmette di continuo anche a schermo spento e la radio
@@ -98,11 +114,11 @@ class SFDirect(private val ctx: Context) {
         running = true
         if (p2p == null) { lastError = "questo tablet non ha Wi-Fi Direct"; onChange?.invoke(); return }
         if (!wifi.isWifiEnabled) {
-            @Suppress("DEPRECATION") val ok = try { wifi.setWifiEnabled(true) } catch (e: Exception) { false }
+            @Suppress("DEPRECATION") val ok = SFCompat.wifiDaApp && try { wifi.setWifiEnabled(true) } catch (e: Exception) { false }      // ANDROID (target 34, 14/12): Android 10+ non lo permette
             SFLog.log(if (ok) "Wi-Fi acceso dall'app (serve al collegamento diretto)" else "Wi-Fi spento: collegamento diretto non disponibile")
         }
         if (channel == null) channel = p2p.initialize(ctx.applicationContext, Looper.getMainLooper()) { channel = null; SFLog.log("canale Wi-Fi Direct perso"); if (running) Uk.after(2.0) { restart() } }
-        try { ctx.applicationContext.registerReceiver(rx, IntentFilter(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION).apply { addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION) }) } catch (e: Exception) {}
+        try { SFCompat.registra(ctx.applicationContext, rx, IntentFilter(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION).apply { addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION) }) } catch (e: Exception) {}
         ensureGroup()
         // ogni 20 s: il gruppo c'è ancora? e una breve ricerca, senza la quale i Samsung non rispondono alle ricerche dei controller
         timer?.invalidate()
@@ -154,17 +170,28 @@ class SFDirect(private val ctx: Context) {
     private var lastYield = -1000.0
     fun stationConnected(): Boolean = try { @Suppress("DEPRECATION") val i = wifi.connectionInfo; i != null && i.networkId != -1 && i.ipAddress != 0 } catch (e: Exception) { false }
     /** 1 = una rete Wi-Fi salvata è a portata, 0 = non si sa (elenco delle reti vuoto), -1 = nessuna rete salvata a portata */
+    // ANDROID (target 34, 14/12, lint): permessi controllati prima di start(); una SecurityException è presa qui sotto
+    @android.annotation.SuppressLint("MissingPermission")
     private fun savedNetworkInRange(): Int = try {
         @Suppress("DEPRECATION") val saved = (wifi.configuredNetworks ?: emptyList()).mapNotNull { it.SSID?.trim('"') }.filter { it.isNotEmpty() && !it.startsWith("DIRECT-") }.toSet()
         val seen = (wifi.scanResults ?: emptyList()).mapNotNull { it.SSID }.toSet()
         if (saved.isEmpty()) -1 else if (seen.isEmpty()) 0 else if (saved.any { it in seen }) 1 else -1
     } catch (e: Exception) { -1 }
     /** chiude un momento la rete diretta perché il Wi-Fi normale si colleghi; done(true) se alla fine è collegato */
-    fun letStationConnect(done: ((Boolean) -> Unit)?) {
+    // ANDROID (finestre di sistema 14/12): chiudere la rete diretta la fa ricreare, a volte con un NOME NUOVO (visto: DIRECT-te
+    // → DIRECT-TB): un controller con Android 10+ chiedeva ad Android la rete vecchia («Nessun dispositivo trovato») e poi di
+    // nuovo «Connetti». Quindi: (a) senza aggiornamento, al più UNA volta in tutta la sessione dell'app e solo se in questa
+    // sessione non si è mai collegato un controller (in pratica: all'avvio); (b) per un aggiornamento (perAggiornamento) sì,
+    // anche con un controller (è fermo sulla finestra dell'aggiornamento), ma solo se la rete di casa non è tornata da sola.
+    @Volatile private var everClient = false
+    private var startupYieldDone = false
+    fun letStationConnect(done: ((Boolean) -> Unit)?, perAggiornamento: Boolean = false) {
         val p = p2p; val ch = channel
         val now = CACurrentMediaTime()
         if (stationConnected()) { done?.invoke(true); return }
-        if (!running || sleeping || yielding || p == null || ch == null || !wifi.isWifiEnabled || hasClient() || savedNetworkInRange() < 0 || now - lastYield < 60) { done?.invoke(false); return }
+        if (!perAggiornamento && (everClient || startupYieldDone)) { done?.invoke(false); return }
+        if (!running || sleeping || yielding || p == null || ch == null || !wifi.isWifiEnabled || (!perAggiornamento && hasClient()) || savedNetworkInRange() < 0 || now - lastYield < 60) { done?.invoke(false); return }
+        if (!perAggiornamento) startupYieldDone = true
         yielding = true; lastYield = now
         SFLog.log("collegamento diretto: rete Wi-Fi Direct chiusa un momento per far collegare il Wi-Fi con internet")
         try { p.clearLocalServices(ch, null); p.stopPeerDiscovery(ch, null); p.removeGroup(ch, null) } catch (e: Exception) {}
@@ -206,7 +233,13 @@ class SFDirect(private val ctx: Context) {
                     }
                 }
                 creating = true
-                p.createGroup(ch, object : WifiP2pManager.ActionListener {
+                // ANDROID (finestre di sistema 14/12): da Android 10 il gruppo si ricrea con lo STESSO nome e la stessa password
+                // dell'ultima volta (WifiP2pConfig). Su Android 9 non si può scegliere: createGroup() senza configurazione chiede
+                // un gruppo «persistente» e wpa_supplicant riusa quello salvato (stesso nome e password) se lo trova per
+                // l'indirizzo Wi-Fi Direct del tablet; il nome cambia solo se quel gruppo salvato non c'è più (visto il 14/12
+                // dopo la chiusura per far collegare il Wi-Fi di casa: per questo la chiusura ora è rarissima).
+                val cfg = configSalvata()
+                val al = object : WifiP2pManager.ActionListener {
                     override fun onSuccess() {
                         creating = false; lastFailure = -1; SFLog.log("collegamento diretto: rete Wi-Fi Direct creata")
                         if (sleeping) { try { p.removeGroup(ch, null) } catch (e: Exception) {}; return }      // ANDROID (consumi 29/11): nel frattempo a riposo
@@ -218,13 +251,34 @@ class SFDirect(private val ctx: Context) {
                         if (reason != lastFailure) { lastFailure = reason; SFLog.log("collegamento diretto: rete non creata (codice $reason), riprovo ogni 5 s") }
                         onChange?.invoke()
                         if (running) retryGroup(5.0)
+                        if (cfg != null) { configRifiutata = true; SFLog.log("collegamento diretto: rete con il nome di prima non creata, la prossima con un nome nuovo") }
                     }
-                })
+                }
+                if (cfg != null && android.os.Build.VERSION.SDK_INT >= 29) p.createGroup(ch, cfg, al) else p.createGroup(ch, al)
             }
         } catch (e: SecurityException) { lastError = "manca il permesso di posizione"; onChange?.invoke() }
     }
 
+    // ANDROID (finestre di sistema 14/12): nome e password del gruppo ricordati fra un avvio e l'altro
+    private val prefs = ctx.applicationContext.getSharedPreferences("sf_direct", Context.MODE_PRIVATE)
+    private var configRifiutata = false
+    private fun configSalvata(): android.net.wifi.p2p.WifiP2pConfig? {
+        if (android.os.Build.VERSION.SDK_INT < 29 || configRifiutata) return null
+        val n = prefs.getString("ssid", null) ?: return null; val pw = prefs.getString("pass", null) ?: return null
+        if (!n.startsWith("DIRECT-") || pw.length !in 8..63) return null
+        return try { android.net.wifi.p2p.WifiP2pConfig.Builder().setNetworkName(n).setPassphrase(pw).enablePersistentMode(true).build() } catch (e: Exception) { null }
+    }
+    private fun ricorda(g: WifiP2pGroup) {
+        val n = g.networkName ?: return; val pw = g.passphrase ?: return
+        val old = prefs.getString("ssid", null)
+        if (old == n && prefs.getString("pass", null) == pw) return
+        if (old != null && old != n) SFLog.log("collegamento diretto: la rete Wi-Fi Direct ha cambiato nome ($old → $n): i controller la rileggono dall'annuncio")
+        prefs.edit().putString("ssid", n).putString("pass", pw).apply()
+    }
+
     private fun have(g: WifiP2pGroup) {
+        ricorda(g)
+        if (android.os.Build.VERSION.SDK_INT >= 29) { val f = g.frequency; if (f > 0 && f != groupFreq) { groupFreq = f; SFLog.log("collegamento diretto: gruppo a $f MHz") } }
         val changed = g.networkName != ssid || g.passphrase != passphrase
         ssid = g.networkName; passphrase = g.passphrase; lastError = null; holdSince = 0.0
         if (changed) { SFLog.log(String.format(Locale.US, "collegamento diretto: rete %s pronta", ssid)); service = null }
@@ -259,12 +313,16 @@ class SFDirect(private val ctx: Context) {
             })
         } catch (e: SecurityException) { service = null }
     }
+    // ANDROID (target 34, 14/12): da Android 13 serve «Dispositivi nelle vicinanze»; se è stato tolto, niente arresto dell'app
+    @android.annotation.SuppressLint("MissingPermission")
     private fun add(info: WifiP2pDnsSdServiceInfo) {
         val p = p2p ?: return; val ch = channel ?: return
-        p.addLocalService(ch, info, object : WifiP2pManager.ActionListener {
-            override fun onSuccess() { SFLog.log("collegamento diretto: annuncio pubblicato"); listen() }
-            override fun onFailure(reason: Int) { SFLog.log("collegamento diretto: annuncio NON pubblicato (codice $reason)"); if (service === info) service = null }
-        })
+        try {
+            p.addLocalService(ch, info, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() { SFLog.log("collegamento diretto: annuncio pubblicato"); listen() }
+                override fun onFailure(reason: Int) { SFLog.log("collegamento diretto: annuncio NON pubblicato (codice $reason)"); if (service === info) service = null }
+            })
+        } catch (e: SecurityException) { SFLog.log("collegamento diretto: annuncio NON pubblicato (permesso mancante)"); if (service === info) service = null }
     }
     private fun listen() {
         val p = p2p ?: return; val ch = channel ?: return

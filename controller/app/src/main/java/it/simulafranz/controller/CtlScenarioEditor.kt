@@ -127,7 +127,7 @@ class CtlScenarioEditor(scenario: Map<String, Any?>?, currentBlock: Map<String, 
         val lc = CtlCard(CGRectMake(16, 140, L, 612)); lc.clipsToBounds = true; view.addSubview(lc)
         lc.addSubview(CtlLabel(CGRectMake(14, 10, 160, 18), "FASI", 11.0, true, CTL_INK2))
         count = CtlLabel(CGRectMake(L - 130, 10, 116, 18), "", 11.0, false, CTL_INK3); count.textAlignment = NSTextAlignmentRight; lc.addSubview(count)
-        list = CtlScrollView(CGRectMake(0, 32, L, 612 - 32 - 150)); list.indicatorStyle = UIScrollViewIndicatorStyleWhite; lc.addSubview(list)
+        list = CtlScrollView(CGRectMake(0, 32, L, 612 - 32 - 150)); list.indicatorStyle = CTL_SCROLL_IND; lc.addSubview(list)
         val fy = 612.0 - 146
         val tools: List<Triple<String, String, () -> Unit>> = listOf(Triple("Su", "ed.up", { moveUp() }), Triple("Giù", "ed.down", { moveDown() }),
             Triple("Duplica", "ed.dup", { duplicate() }), Triple("Elimina", "ed.delphase", { deletePhase() }))
@@ -231,11 +231,11 @@ class CtlScenarioEditor(scenario: Map<String, Any?>?, currentBlock: Map<String, 
         val di = EdDurations().indexOf(edInt(p["duration_s"]))
         dur.selectedSegmentIndex = if (di < 0) UISegmentedControlNoSegment else di
         val cur = p["rhythm"] as? String ?: ""
-        for (r in rh.keys) rh[r]!!.setStyle(if (r == cur) CtlButtonFilled else CtlButtonQuiet, CTL_TINT)
+        for (r in rh.keys) rh[r]!!.setStyle(if (r == cur) CtlButtonChosen else CtlButtonQuiet, CTL_TINT)      // ANDROID (tema chiaro 14/12): scelta (Chosen: nello scuro piena come prima, nel chiaro tinta con il filo)
         // ANDROID (regia morfologie ECG 22/11)
         val em = p["ecg_morphology"]; val ek = if (em == null) "none" else if (em == "normal") "normal" else "alt"
         for ((k, b) in ecgB) {
-            b.setStyle(if (k == ek) CtlButtonFilled else CtlButtonQuiet, CTL_TINT)
+            b.setStyle(if (k == ek) CtlButtonChosen else CtlButtonQuiet, CTL_TINT)      // ANDROID (tema chiaro 14/12): Chosen
             val t = if (k == "alt") (if (ek == "alt") "ECG: " + CtlEcg.shortOf(em) + " ›" else "Con alterazioni…") else (if (k == "none") "Non cambia" else "ECG normale")
             if (b.titleForState(UIControlStateNormal) != t) b.setTitle(t, UIControlStateNormal)
         }

@@ -12,16 +12,19 @@ android {
     defaultConfig {
         applicationId = "it.simulafranz.controller"
         minSdk = 26          // Android 8.0; i tablet del progetto hanno Android 9
-        targetSdk = 28       // Android 9: l'ultimo del Tab Active 2 (e permette di collegarsi alla rete del monitor da app)
-        versionCode = 9
-        versionName = "1.0.2"
+        // ANDROID (target 34, 14/12): era 28 (Android 9). Play Protect blocca sugli Android recenti le app «sviluppate per una
+        // versione precedente di Android». Le differenze per Android 10–14 stanno in uk/SFCompat.kt (e SFLink.kt nel controller);
+        // sul Tab Active 2 (Android 9) il comportamento resta quello di prima.
+        targetSdk = 34
+        versionCode = 22
+        versionName = "1.0.15"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    // niente Play Store: si installa l'APK a mano, il target resta Android 9 (Tab Active2)
+    // niente Play Store: si installa l'APK a mano (target 34 dal 14/12, vedi sopra)
     // ANDROID (audit 26/11, lint): WrongConstant e ViewConstructor sono falsi positivi dello strato uk: textAlignment è la
     // proprietà UIKit di UILabel (NSTextAlignment*, il setter non arriva a View) e le viste si creano solo da codice, mai da XML
     lint { disable += setOf("ExpiredTargetSdkVersion", "WrongConstant", "ViewConstructor") }

@@ -286,7 +286,7 @@
   function takeControl() {
     api('POST', '/api/v1/control', { action: 'take' }).then(function (j) {
       handle(j); if (j && j.ok) { msg('Ora comandi tu'); poll(); }
-    });
+    }).catch(function () { msg('Comando non confermato: il monitor non risponde', true); });      // 15/12: prima, con la rete caduta, «Prendi il comando» non diceva nulla
   }
   // ANDROID (fix analisi 22/11, F3): un'eccezione nel disegno (render, debriefing, sala…) finiva nel .catch del poll e la
   // pagina diceva «monitor non raggiungibile» (e rallentava le letture) anche con il monitor che rispondeva benissimo. Ora
@@ -1898,11 +1898,11 @@
   function scPost(body) {
     if (scBusy) return Promise.resolve(null);
     scBusy = true; cmdSeq++;
-    return api('POST', '/api/v1/scenarios', body).then(function (j) {
+    return withTimeout(api('POST', '/api/v1/scenarios', body), CMD_TIMEOUT_MS).then(function (j) {      // 15/12: senza limite di tempo, con il monitor muto scBusy restava vero e i pulsanti degli scenari non rispondevano più
       scBusy = false;
       if (j && !j.ok && j._status !== 401 && j._status !== 423 && j._status !== 429) { msg('Scenario: ' + (j.error || 'errore')); return j; }
       handle(j); return j;
-    }).catch(function () { scBusy = false; msg('Monitor non raggiungibile'); return null; });
+    }).catch(function () { scBusy = false; msg('Monitor non raggiungibile: controlla sul monitor se lo scenario è partito', true); return null; });      // 15/12: l'esito può essere arrivato lo stesso
   }
   function renderScen() {
     var box = $('railScen');
@@ -3335,7 +3335,9 @@
       dcfgDirty = false; $('defibCfgApply').classList.remove('dirty'); $('defibCfgApply').textContent = 'Applica impostazioni';
     });
   };
-  $('d_mode').onchange = function () { command('defib_mode', $('d_mode').value); };
+  $('d_mode').onchange = function () {
+    command('defib_mode', $('d_mode').value).then(function (ok) { if (!ok && state && state.defib) $('d_mode').value = state.defib.mode; });      // 15/12: se il monitor rifiuta (es. batteria scarica simulata) il menu non deve restare sul valore sbagliato
+  };
   // ANDROID (fix analisi 22/11, BUG-08): i pulsanti dei layout si ricostruiscono dall'elenco del monitor (innerHTML) e avevano
   // perso il clic: un solo gestore sul contenitore, che vale anche per i pulsanti ricostruiti
   $('layoutSeg').addEventListener('click', function (e) {
@@ -3453,7 +3455,7 @@
       api('POST', '/api/v1/command', body).then(function (j) {
         if (j && !j.ok && /unknown command/i.test(j.error || '')) command('set_simulation_running', true);
         else { handle(j); if (j && j.ok) msg('Scenario avviato: timer e registro partono adesso'); }
-      });
+      }).catch(function () { msg('Comando non confermato: il monitor non risponde (controlla se lo scenario è partito)', true); });      // 15/12: prima, con la rete caduta, «Avvia» non diceva nulla
       return;
     }
     command('set_simulation_running', !state.simulation_running);
@@ -3834,7 +3836,10 @@
     token = $('pin').value.trim();
     api('GET', '/api/v1/state').then(function (j) {
       if (j.ok) { sessionStorage.setItem('sf_token', token); $('pin').value = ''; showConsole(); render(j.state); }
-      else handle(j);
+      else {
+        handle(j);
+        if (j && j._status !== 401 && j._status !== 429) $('loginErr').textContent = j._status === 503 ? 'Monitor occupato (troppe connessioni): riprova tra un attimo' : 'Il monitor non ha accettato l\'accesso: ' + (j.error || 'errore sconosciuto');      // 15/12: prima l'errore finiva nella console nascosta e il login restava muto
+      }
     }).catch(function () {
       $('loginErr').textContent = 'Monitor non raggiungibile: controlla che sia acceso e sulla stessa rete Wi-Fi, poi riprova';
       var c = $('conn'); c.className = 'conn off'; c.textContent = '✕ monitor non raggiungibile';      // 05/12: la pastiglia non resta verde

@@ -8,6 +8,11 @@
 //      monitor, nessuna uscita dall'app), e la ricorda per i collegamenti successivi;
 //   3. parla con la stessa API JSON del monitor (HTTP sull'indirizzo del monitor nel gruppo, di solito 192.168.49.1).
 // Richiesta {method, path, headers, body} -> risposta {status, body}, come il ponte SFPeerLink dell'iPad.
+// ANDROID (target 34, 14/12): il punto 2 da Android 10 in su è diverso. Un'app con target recente non può più aggiungere né
+// attivare reti Wi-Fi (addNetwork/enableNetwork non fanno nulla): la rete del monitor si CHIEDE ad Android con
+// WifiNetworkSpecifier (SSID e password del monitor, rete solo locale senza internet). La prima volta Android mostra una
+// finestra di conferma; poi, per la stessa rete, di solito la dà senza chiedere. Lasciata la richiesta (Scollega) il
+// tablet torna da solo alla sua rete Wi-Fi. Su Android 9 (Tab Active 2) tutto resta come prima.
 package it.simulafranz.controller
 
 import it.simulafranz.core.SFRegistro
@@ -20,7 +25,10 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.SupplicantState
 import android.net.wifi.WifiConfiguration
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
+import android.net.wifi.WifiNetworkSpecifier
+import android.os.Build
 import android.net.wifi.p2p.WifiP2pManager
 import android.net.wifi.p2p.nsd.WifiP2pDnsSdServiceRequest
 import android.os.Looper
@@ -29,8 +37,10 @@ import it.simulafranz.core.SFLog
 import it.simulafranz.core.SFPrefs
 import it.simulafranz.uk.CACurrentMediaTime
 import it.simulafranz.uk.NSTimer
+import it.simulafranz.uk.SFCompat
 import it.simulafranz.uk.Uk
 import java.net.HttpURLConnection
+import java.net.Inet4Address
 import java.net.URL
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -50,7 +60,11 @@ const val SFLinkConnecting = 1
 const val SFLinkConnected = 2
 
 private const val kService = "_sfmonitor._tcp"          // stesso valore in SFDirect.kt (monitor)
-private const val kRequestTimeout = 3.0
+// ANDROID (rete robusta 14/12): 3 s erano pochi. Con il monitor anche sulla rete di casa (radio a tempo diviso fra due canali)
+// le risposte arrivavano in 0,1–3 s e il controller dava per persi comandi già eseguiti. Ora 6 s per collegarsi e 8 s per la
+// risposta; la schermata non aspetta: il comando resta «in invio…» finché non arriva la conferma.
+private const val kConnectTimeout = 6.0
+private const val kRequestTimeout = 8.0
 private const val kKnownKey = "sf_known_monitors"        // monitor già visti: codice -> {name, id, ver, s, p, port}
 
 class SFLinkMonitor {
@@ -76,6 +90,8 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
     private val p2p = ctx.applicationContext.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
     private var channel: WifiP2pManager.Channel? = null
     private val io = Executors.newFixedThreadPool(3) { r -> Thread(r, "it.simulafranz.link").apply { isDaemon = true } }
+    // ANDROID (rete robusta 14/12): i comandi (POST) hanno thread loro: una lettura dello stato lenta non li fa mai aspettare
+    private val cmdIo = Executors.newFixedThreadPool(2) { r -> Thread(r, "it.simulafranz.cmd").apply { isDaemon = true; priority = Thread.NORM_PRIORITY + 1 } }
 
     private val found = ArrayList<SFLinkMonitor>()
     /** monitor visibili: prima l'ultimo usato, poi i più vicini (segnale più forte) */
@@ -109,7 +125,33 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
     private var session = 0                      // cambia a ogni collegamento: le risposte vecchie si ignorano
     private var fails = 0
 
-    private fun changed() { onChange?.invoke() }
+    private fun changed() { aggiornaLock(); onChange?.invoke() }
+
+    // ANDROID (bassa latenza 14/12): col solo collegamento diretto il ping dal monitor dava 4–5 ms con una punta di 70–110 ms
+    // ogni secondo circa: è il risparmio energetico Wi-Fi di QUESTO tablet (i pacchetti aspettano il beacon successivo, ogni
+    // 102 ms). Mentre la regia è a schermo e collegata a un monitor si tiene un blocco Wi-Fi che lo toglie: «bassa latenza» da
+    // Android 10, «alte prestazioni» su Android 9. Si rilascia fuori schermo (onPause) e allo scollegamento.
+    private var lock: WifiManager.WifiLock? = null
+    // ANDROID (Lenovo 14/12): sul Lenovo TB-X306X (Android 10, MT8768) la «bassa latenza» non è supportata dal driver
+    // (low_latency_active_time 0) e il ping restava a punte di 100+ ms: si tiene SEMPRE anche il blocco «alte prestazioni»
+    private var lockHp: WifiManager.WifiLock? = null
+    private var visibile = false
+    fun aSchermo(v: Boolean) { visibile = v; aggiornaLock() }
+    @Suppress("DEPRECATION")
+    private fun aggiornaLock() {
+        val serve = visibile && state == SFLinkConnected
+        try {
+            if (serve) {
+                if (lock == null) {
+                    val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                    lock = wifi.createWifiLock(mode, "similFranz:controller").apply { setReferenceCounted(false) }
+                }
+                if (Build.VERSION.SDK_INT >= 29 && lockHp == null) lockHp = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "similFranz:controller-hp").apply { setReferenceCounted(false) }
+                if (lockHp?.isHeld == false) lockHp?.acquire()
+                if (lock?.isHeld == false) { lock?.acquire(); SFLog.log(if (Build.VERSION.SDK_INT >= 29) "wifi: blocco a bassa latenza + alte prestazioni attivo" else "wifi: blocco ad alte prestazioni attivo") }
+            } else if (lock?.isHeld == true) { lock?.release(); if (lockHp?.isHeld == true) lockHp?.release(); SFLog.log("wifi: blocco rilasciato") }
+        } catch (e: Exception) { SFLog.log("wifi: blocco non disponibile: $e") }
+    }
     // diagnosi del collegamento: lo stesso messaggio una volta sola di fila (il controllo gira ogni mezzo secondo)
     private var lastDiag: String? = null
     private fun diag(s: String) { if (s != lastDiag) { lastDiag = s; SFLog.log(s) } }
@@ -120,8 +162,10 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         if (running) return
         running = true
         if (!wifi.isWifiEnabled) {
-            @Suppress("DEPRECATION") val ok = try { wifi.setWifiEnabled(true) } catch (e: Exception) { false }
+            @Suppress("DEPRECATION") val ok = SFCompat.wifiDaApp && try { wifi.setWifiEnabled(true) } catch (e: Exception) { false }
             SFLog.log(if (ok) "Wi-Fi acceso dall'app" else "Wi-Fi spento e non riattivabile dall'app")
+            // ANDROID (target 34, 14/12): da Android 10 l'app non accende il Wi-Fi: si apre il pannello del Wi-Fi e lo si dice
+            if (!ok && !SFCompat.wifiDaApp) { lastError = "Wi-Fi spento: accendilo dal pannello che si è aperto (o dalle impostazioni rapide)"; SFCompat.apriPannelloWifi(ctx) }
         }
         if (p2p != null && channel == null) channel = p2p.initialize(ctx.applicationContext, Looper.getMainLooper()) { channel = null; SFLog.log("canale Wi-Fi Direct perso") }
         setupDiscovery()
@@ -139,6 +183,9 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         try { cm.unregisterNetworkCallback(netCb) } catch (e: Exception) {}
         stopDiscovery()
         dropSession(null)
+        // ANDROID (reti «strane» 14/12): Android 10+: la richiesta della rete del monitor NON si lascia qui (app in secondo
+        // piano): al ritorno la si riusa senza chiederla di nuovo, quindi senza finestra. Si lascia con «Scollega» (leave).
+        aggiornaLock()
         found.clear()
         changed()
     }
@@ -205,6 +252,12 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         if (emptySince > 0 && now - emptySince > 120 && (idleTicks++ % 5) != 0) return
         readLevels()
         @Suppress("DEPRECATION") try { wifi.startScan() } catch (e: Exception) {}     // segnale delle reti dei monitor: chi è più vicino
+        // ANDROID (reti «strane» 14/12): Wi-Fi spento e riacceso, modalità aereo: se il canale Wi-Fi Direct è andato perso lo si
+        // riapre qui (prima restava perso fino al riavvio dell'app: nessun monitor in elenco)
+        if (p2p != null && channel == null && wifi.isWifiEnabled) {
+            channel = p2p.initialize(ctx.applicationContext, Looper.getMainLooper()) { channel = null; SFLog.log("canale Wi-Fi Direct perso") }
+            SFLog.log("canale Wi-Fi Direct riaperto"); setupDiscovery()
+        }
         val p = p2p ?: return; val ch = channel ?: return
         try {
             p.clearServiceRequests(ch, object : WifiP2pManager.ActionListener {
@@ -233,6 +286,7 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
     private fun forgetNet(ssid: String) {
+        if (nuovo) { if (specSsid == ssid) releaseSpec(); return }      // ANDROID (target 34, 14/12): l'app non salva reti
         try { val q = "\"" + ssid + "\""; for (c in wifi.configuredNetworks ?: emptyList()) if (c.SSID == q) wifi.removeNetwork(c.networkId) } catch (e: Exception) {}
     }
     private fun addRequest() {
@@ -291,6 +345,7 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         if (monitor.ssid.isEmpty()) { lastError = "il monitor non ha ancora la sua rete Wi-Fi Direct"; changed(); return }
         teardown()
         target = monitor; connectedName = monitor.name; state = SFLinkConnecting; lastError = null; phase = "1 di 2 · Entro nella rete del monitor…"
+        specRifiuti = 0
         session++
         SFLog.log(String.format(Locale.US, "collegamento a \"%s\" (rete %s)", monitor.name, monitor.ssid))
         join(monitor)
@@ -304,6 +359,16 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
     @Suppress("DEPRECATION")
     private fun join(m: SFLinkMonitor) {
         lastJoinAt = CACurrentMediaTime()
+        if (nuovo) {          // ANDROID (target 34, 14/12): Android 10+
+            // ANDROID (finestre di sistema 14/12): la rete si chiede ad Android SOLO con nome e password dell'ultimo annuncio
+            // sentito (meno di 60 s fa). Con quelli ricordati, se il monitor ha ricreato la rete con un altro nome, Android cerca
+            // una rete che non c'è più e mostra «Nessun dispositivo trovato». Senza annuncio fresco si aspetta l'annuncio
+            // (la ricerca resta accesa mentre ci si collega): appena arriva, si entra con le credenziali nuove.
+            val f = found.firstOrNull { it.code == m.code && it.ssid.isNotEmpty() && CACurrentMediaTime() - it.seenAt < 60 }
+            if (f == null) { if (specCb == null) diag("aspetto l'annuncio del monitor prima di chiedere la rete ad Android"); refreshWhileJoining(); return }
+            if (f.ssid != m.ssid || f.pass != m.pass) { SFLog.log(String.format(Locale.US, "credenziali aggiornate dall'ultimo annuncio (%s → %s)", m.ssid, f.ssid)); m.ssid = f.ssid; m.pass = f.pass; m.port = f.port }
+            joinSpec(m); return
+        }
         if (!wifi.isWifiEnabled) try { wifi.setWifiEnabled(true) } catch (e: Exception) {}
         val q = "\"" + m.ssid + "\""
         val cur = wifi.connectionInfo
@@ -329,6 +394,9 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
     @Suppress("DEPRECATION")
     private fun rejoin(m: SFLinkMonitor, minGap: Double) {
         if (CACurrentMediaTime() - lastJoinAt < minGap) return
+        // ANDROID (target 34, 14/12): Android 10+: la richiesta resta attiva finché non la si lascia; se ne fa una nuova solo
+        // se non c'è (rifarla farebbe ricomparire la finestra di conferma di Android)
+        if (nuovo) { if (specCb == null) { SFLog.log("non ancora nella rete del monitor: richiedo di nuovo l'ingresso"); join(m) }; return }
         val ci = try { wifi.connectionInfo } catch (e: Exception) { null }
         when (ci?.supplicantState) {
             SupplicantState.AUTHENTICATING, SupplicantState.ASSOCIATING, SupplicantState.ASSOCIATED,
@@ -341,6 +409,7 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
     }
 
     private fun gateway(): String? {
+        if (nuovo) return specGateway()            // ANDROID (target 34, 14/12)
         @Suppress("DEPRECATION") val ci = wifi.connectionInfo ?: return null
         if (ci.ipAddress == 0) return null
         @Suppress("DEPRECATION") val g = wifi.dhcpInfo?.gateway ?: 0
@@ -350,7 +419,8 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
     // la rete Android che ha DAVVERO un indirizzo nella rete del monitor (192.168.49.x): Android tiene in elenco anche
     // reti Wi-Fi di tentativi precedenti già chiuse, e legarsi a una di quelle fallisce ("Machine is not on the network")
     private fun wifiNetwork(): Network? {
-        for (n in cm.allNetworks) {
+        if (nuovo) { val n = specNet ?: return null; return if (cm.getLinkProperties(n)?.linkAddresses?.any { it.address is Inet4Address } == true) n else null }
+        @Suppress("DEPRECATION") for (n in cm.allNetworks) {
             val c = cm.getNetworkCapabilities(n) ?: continue
             if (!c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
             val lp = cm.getLinkProperties(n) ?: continue
@@ -363,7 +433,9 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
     private fun checkJoin() {
         val m = target
         if (state != SFLinkConnecting || m == null) { joinTimer?.invalidate(); joinTimer = null; return }
-        if (CACurrentMediaTime() - joinStarted > 25) { joinTimer?.invalidate(); joinTimer = null; dropSession("il monitor non ha risposto"); return }
+        // ANDROID (target 34, 14/12): su Android 10+ c'è il tempo di toccare la conferma di Android (60 s), poi 15 s per il monitor
+        val limite = if (!nuovo) 25.0 else if (specNet == null) 60.0 else maxOf(25.0, specAt - joinStarted + 15)
+        if (CACurrentMediaTime() - joinStarted > limite) { joinTimer?.invalidate(); joinTimer = null; dropSession("il monitor non ha risposto"); return }
         if (probing) return
         val gw = gateway()
         val net = wifiNetwork()
@@ -372,7 +444,8 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
             diag("in attesa della rete del monitor (gateway=$gw, rete=${net != null})")
             refreshWhileJoining()
             rejoin(m, 8.0)          // ANDROID (ricollegamento 30/11)
-            setPhase(if (el < 8) "1 di 2 · Entro nella rete del monitor…" else "1 di 2 · La rete del monitor non risponde: il monitor è acceso e vicino?")
+            setPhase(if (nuovo && el < 30) "1 di 2 · Entro nella rete del monitor… Se Android chiede conferma, tocca «Connetti»."
+                     else if (el < 8) "1 di 2 · Entro nella rete del monitor…" else "1 di 2 · La rete del monitor non risponde: il monitor è acceso e vicino?")
             return
         }
         setPhase(if (el < 6) "2 di 2 · Rete del monitor raggiunta, lo chiamo…" else "2 di 2 · Il monitor non risponde: sul monitor l'app similFranz Monitor deve essere aperta.")
@@ -416,6 +489,7 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
     }
     @Suppress("DEPRECATION")
     private fun leave(m: SFLinkMonitor) {
+        if (nuovo) { releaseSpec(); return }      // ANDROID (target 34, 14/12): il tablet torna da solo alla sua rete Wi-Fi
         try {
             val q = "\"" + m.ssid + "\""
             for (c in wifi.configuredNetworks ?: emptyList()) if (c.SSID == q) wifi.disableNetwork(c.networkId)
@@ -454,6 +528,84 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         }
     }
 
+    // MARK: - ANDROID (target 34, 14/12): rete del monitor chiesta ad Android (Android 10+)
+
+    private val nuovo = Build.VERSION.SDK_INT >= 29
+    private var specCb: ConnectivityManager.NetworkCallback? = null
+    private var specSsid: String? = null
+    private var specPass: String? = null
+    @Volatile private var specNet: Network? = null
+    @Volatile private var specRssi = 0
+    @Volatile private var specFreq = 0
+    private var specAt = 0.0                     // quando Android ha dato la rete
+    private var specRifiuti = 0
+    /** ANDROID (assistente del collegamento 14/12): Android 10+, rete del monitor chiesta e non ancora data: c'è (o ci sarà) la finestra «Connetti» */
+    val attesaConferma: Boolean get() = nuovo && state == SFLinkConnecting && specCb != null && specNet == null
+    val wifiAcceso: Boolean get() = try { wifi.isWifiEnabled } catch (e: Exception) { true }                  // finestre di Android finite male in questo tentativo di collegamento
+
+    private fun joinSpec(m: SFLinkMonitor) {
+        if (Build.VERSION.SDK_INT < 29) return
+        if (specCb != null && specSsid == m.ssid && specPass == m.pass) return        // richiesta già fatta: si aspetta Android
+        releaseSpec()
+        // ANDROID (finestre di sistema 14/12): Android ricorda la conferma «Connetti» solo per una rete precisa (nome E indirizzo
+        // BSSID): senza indirizzo la finestra compare a ogni richiesta. L'indirizzo si prende dall'ultima scansione (Android 10–12,
+        // con la posizione); se non si trova (Android 13+ senza posizione) si chiede solo per nome.
+        val b = WifiNetworkSpecifier.Builder().setSsid(m.ssid).setWpa2Passphrase(m.pass)
+        val bssid = try { @SuppressLint("MissingPermission") val l = wifi.scanResults; l?.filter { it.SSID == m.ssid }?.maxByOrNull { it.level }?.BSSID } catch (e: Exception) { null }
+        if (bssid != null) try { b.setBssid(android.net.MacAddress.fromString(bssid)) } catch (e: Exception) {}
+        val spec = b.build()
+        val req = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).setNetworkSpecifier(spec).build()
+        val ssid = m.ssid
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(n: Network) { val me = this; Uk.async { if (specCb === me) { specNet = n; specAt = CACurrentMediaTime(); SFLog.log("rete del monitor data da Android ($ssid)") } } }
+            override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) {
+                if (Build.VERSION.SDK_INT < 29) return
+                val r = (c.transportInfo as? WifiInfo)?.rssi ?: return
+                if (r < 0 && r > -120) specRssi = r
+                val f = (c.transportInfo as? WifiInfo)?.frequency ?: 0
+                if (f > 0) specFreq = f
+            }
+            override fun onLost(n: Network) { val me = this; Uk.async { if (specCb === me && specNet == n) { specNet = null; specRssi = 0; SFLog.log("rete del monitor persa ($ssid)")
+                if (state == SFLinkConnected && network == n) dropSession("collegamento interrotto") } } }
+            override fun onUnavailable() {
+                val me = this
+                Uk.async {
+                    if (specCb !== me) return@async
+                    specCb = null; specSsid = null; specPass = null; specNet = null; specRssi = 0
+                    SFLog.log("rete del monitor non data da Android (conferma annullata o rete non trovata)")
+                    // ANDROID (finestre di sistema 14/12): la prima volta si riprova da capo con la ricerca (annuncio nuovo, credenziali
+                    // aggiornate: il caso tipico è la rete del monitor ricreata con un altro nome); la seconda ci si ferma
+                    if (state == SFLinkConnecting) {
+                        val t = target
+                        if (t != null && specRifiuti++ == 0) {
+                            found.firstOrNull { it.code == t.code }?.seenAt = 0.0       // l'annuncio vecchio non vale più
+                            joinStarted = CACurrentMediaTime(); lastRefresh = 0.0; lastJoinAt = 0.0
+                            setPhase("1 di 2 · Cerco di nuovo il monitor…")
+                            refreshWhileJoining()
+                        } else dropSession("Android non è entrato nella rete del monitor: riprova e, se Android chiede conferma, tocca «Connetti»")
+                    }
+                }
+            }
+        }
+        specCb = cb; specSsid = ssid; specPass = m.pass; specNet = null; specRssi = 0
+        try { cm.requestNetwork(req, cb); SFLog.log("rete del monitor chiesta ad Android ($ssid" + (if (bssid != null) ", indirizzo noto" else "") + ")") }
+        catch (e: Exception) { specCb = null; specSsid = null; specPass = null; SFLog.log("rete del monitor non aggiunta: $e") }
+    }
+    private fun releaseSpec() {
+        val cb = specCb ?: return
+        specCb = null; specSsid = null; specPass = null; specNet = null; specRssi = 0
+        try { cm.unregisterNetworkCallback(cb) } catch (e: Exception) {}
+    }
+    /** indirizzo del monitor nella sua rete: il router dato dal monitor (di solito 192.168.49.1) */
+    private fun specGateway(): String? {
+        val n = specNet ?: return null
+        val lp = cm.getLinkProperties(n) ?: return null
+        if (lp.linkAddresses.none { it.address is Inet4Address }) return null
+        val g = lp.routes.firstOrNull { val a = it.gateway; a is Inet4Address && !a.isAnyLocalAddress }?.gateway?.hostAddress
+        return g ?: (if (Build.VERSION.SDK_INT >= 30) (lp.dhcpServerAddress as? Inet4Address)?.hostAddress else null) ?: "192.168.49.1"
+    }
+
     // MARK: - Richieste
 
     /** status 0 = nessuna risposta (collegamento caduto o tempo scaduto). Completion sul main thread. */
@@ -461,7 +613,7 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         val net = network; val m = target
         if (state != SFLinkConnected || net == null || m == null) { completion?.invoke(0, null); return }
         val s = session; val h = host
-        io.execute {
+        (if (method == "GET") io else cmdIo).execute {
             val t0 = android.os.SystemClock.elapsedRealtime()
             val r = http(net, h, m.port, method, path, headers, body)
             traccia(method, path, body, r, android.os.SystemClock.elapsedRealtime() - t0)
@@ -506,7 +658,9 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
     @Suppress("DEPRECATION")
     fun signal(): Int {
         if (state != SFLinkConnected) return 0
-        val r = try { wifi.connectionInfo?.rssi ?: 0 } catch (e: Exception) { 0 }
+        // ANDROID (target 34, 14/12): Android 12+ dà il segnale della rete del monitor con la rete stessa (specRssi);
+        // su Android 9–11 la rete del monitor è quella principale del tablet: connectionInfo come prima
+        val r = if (nuovo && specRssi != 0) specRssi else try { wifi.connectionInfo?.rssi ?: 0 } catch (e: Exception) { 0 }
         return if (r >= 0 || r <= -120) 0 else r
     }
     /** tacche 0…4 (0 = sconosciuto). Il valore è la media mobile delle ultime letture: il segnale oscilla di qualche dB da una
@@ -524,7 +678,10 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
         return try {
             c = net.openConnection(URL("http://$h:$port$path")) as HttpURLConnection
             val ms = (kRequestTimeout * 1000).toInt()
-            c.connectTimeout = ms; c.readTimeout = ms
+            c.connectTimeout = (kConnectTimeout * 1000).toInt(); c.readTimeout = ms
+            // ANDROID (canale unico 14/12): frequenza della rete del monitor, per il monitor 1.0.3 su Android 9 (che non sa
+            // su che canale sta il suo gruppo): così sa se la rete di casa è su un canale diverso. I monitor vecchi la ignorano.
+            freqMHz().takeIf { it > 0 }?.let { c.setRequestProperty("X-SimulaFranz-Freq", it.toString()) }
             c.requestMethod = method; c.useCaches = false
             c.setRequestProperty("Accept", "application/json")
             if (headers != null) for ((k, v) in headers) c.setRequestProperty(k, v)
@@ -542,7 +699,13 @@ class SFLink(private val ctx: Context, displayName: String, private val prefs: S
             Pair(st, j ?: emptyMap())
         } catch (e: Exception) {
             if (path == "/api/v1/health") Uk.async { diag("richiesta fallita: $e") }
+            // ANDROID (rete robusta 14/12): solo dopo un errore la connessione si chiude a forza. A richiesta riuscita no: se il
+            // monitor la tiene aperta (keep-alive, monitor 1.0.3) la prossima richiesta la riusa senza una nuova stretta di mano
+            try { c?.disconnect() } catch (x: Exception) {}
             Pair(0, null)
-        } finally { try { c?.disconnect() } catch (e: Exception) {} }
+        }
     }
+    /** frequenza della rete del monitor in MHz (0 = non si sa) */
+    @Suppress("DEPRECATION")
+    private fun freqMHz(): Int = if (nuovo) specFreq else try { wifi.connectionInfo?.frequency ?: 0 } catch (e: Exception) { 0 }
 }

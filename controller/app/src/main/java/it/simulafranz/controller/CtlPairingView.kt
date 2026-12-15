@@ -10,6 +10,7 @@ import it.simulafranz.uk.*
 import java.util.Locale
 
 class CtlPairingView(frame: CGRect, val model: CtlModel) : UIView(frame) {
+    companion object { var onAggiornamenti: (() -> Unit)? = null }      // ANDROID (14/12): lo mette CtlViewController
     private val m: CtlModel = model
     private val card: UIView; private val body: UIView; private val title: UILabel; private val sub: UILabel
     private var sig: String? = null; private val digits = StringBuilder(); private var dots: UILabel? = null; private var err: UILabel? = null
@@ -34,6 +35,17 @@ class CtlPairingView(frame: CGRect, val model: CtlModel) : UIView(frame) {
         rn.titleLabel.font = UIFont.systemFontOfSize(14); rn.layer.cornerRadius = 8.0
         rn.accessibilityIdentifier = "pair.rename"; rn.onTap = { askName() }
         addSubview(rn)
+        // ANDROID (assistente del collegamento 14/12): guida passo passo, in alto a destra
+        val ck = CtlButton.buttonWithTitle("Controlla il collegamento", CtlButtonQuiet, null, CGRectMake(f.width - 256, 20, 236, 34), null)
+        ck.titleLabel.font = UIFont.systemFontOfSize(14); ck.layer.cornerRadius = 8.0
+        ck.accessibilityIdentifier = "pair.controlla"; ck.onTap = { CtlAssistente.attuale?.apri() }
+        addSubview(ck)
+        // ANDROID (aggiornamenti senza monitor 14/12): il menu della regia si apre solo collegati; da qui il controller si
+        // aggiorna da solo con la sua internet (Wi-Fi di casa), senza passare dal monitor
+        val up = CtlButton.buttonWithTitle("Aggiornamenti", CtlButtonQuiet, null, CGRectMake(20, 20, 170, 34), null)
+        up.titleLabel.font = UIFont.systemFontOfSize(14); up.layer.cornerRadius = 8.0
+        up.accessibilityIdentifier = "pair.aggiornamenti"; up.onTap = { onAggiornamenti?.invoke() }
+        addSubview(up)
         val foot = CtlLabel(CGRectMake(0, f.height - 40, f.width, 20), "SIMULAZIONE SANITARIA  ·  NON PER USO CLINICO", 12.0, false, CTL_INK3)
         foot.textAlignment = NSTextAlignmentCenter; addSubview(foot)
         clockHint = CtlLabel(CGRectMake(16, f.height - 20, f.width - 32, 16), "", 11.0, false, CTL_YELLOW); clockHint.textAlignment = NSTextAlignmentCenter
@@ -86,7 +98,7 @@ class CtlPairingView(frame: CGRect, val model: CtlModel) : UIView(frame) {
             }
             list.contentSize = CGSizeMake(504, y)
             if (mons.isEmpty()) {
-                val sp = UIActivityIndicatorView(UIActivityIndicatorViewStyleWhiteLarge)
+                val sp = UIActivityIndicatorView(UIActivityIndicatorViewStyleWhiteLarge); if (CtlLight) sp.color = CTL_INK2      // ANDROID (tema chiaro 14/12)
                 sp.center = CGPointMake(252, 70); sp.startAnimating(); body.addSubview(sp)
                 // ANDROID: "iPad" -> "tablet"
                 val h = CtlLabel(CGRectMake(20, 120, 464, 200), "1.  Sull'altro tablet apri similFranz Monitor.\n\n2.  Tieni i due tablet vicini (stessa stanza).\n\n3.  Il monitor compare qui da solo in pochi secondi.", 17.0, false, CTL_INK)
@@ -97,7 +109,7 @@ class CtlPairingView(frame: CGRect, val model: CtlModel) : UIView(frame) {
         } else if (st == CtlStageConnecting) {
             title.text = String.format(Locale.US, "Collegamento a %s…", m.monitorName ?: "monitor")
             sub.text = "Qualche secondo: i due tablet si stanno accordando."      // ANDROID: "iPad" -> "tablet"
-            val sp = UIActivityIndicatorView(UIActivityIndicatorViewStyleWhiteLarge)
+            val sp = UIActivityIndicatorView(UIActivityIndicatorViewStyleWhiteLarge); if (CtlLight) sp.color = CTL_INK2      // ANDROID (tema chiaro 14/12)
             sp.center = CGPointMake(252, 110); sp.startAnimating(); body.addSubview(sp)
             // ANDROID: a che punto siamo e, se si blocca, cosa fare (niente rotella muta)
             val ph = m.link.phase
@@ -110,7 +122,7 @@ class CtlPairingView(frame: CGRect, val model: CtlModel) : UIView(frame) {
             // ANDROID: associazione rapida — si aspetta il tocco su «Associa» sul monitor
             title.text = "Conferma sul monitor"
             sub.text = String.format(Locale.US, "Su %s è comparsa la richiesta: tocca «Associa» sul suo schermo.", m.monitorName ?: "monitor")
-            val sp = UIActivityIndicatorView(UIActivityIndicatorViewStyleWhiteLarge)
+            val sp = UIActivityIndicatorView(UIActivityIndicatorViewStyleWhiteLarge); if (CtlLight) sp.color = CTL_INK2      // ANDROID (tema chiaro 14/12)
             sp.center = CGPointMake(252, 90); sp.startAnimating(); body.addSubview(sp)
             val big = CtlLabel(CGRectMake(0, 150, 504, 90), "Tocca «Associa»\nsul monitor", 30.0, true, CTL_INK); big.numberOfLines = 2; big.textAlignment = NSTextAlignmentCenter; body.addSubview(big)
             val pinB = CtlButton.buttonWithTitle("Usa il PIN", CtlButtonTinted, CTL_TINT, CGRectMake(40, 380, 200, 48), null)
@@ -195,7 +207,7 @@ private class SignalBars(frame: CGRect, private val bars: Int) : UIView(frame) {
         val w = (rect.width - 3 * 3) / 4
         for (i in 0 until 4) {
             val h = rect.height * (i + 1) / 4
-            ctx.setFillColor(if (i < bars) CTL_GREEN else UIColor.colorWithWhite(1, 0.15))
+            ctx.setFillColor(if (i < bars) CTL_GREEN else CTL_HAIR(0.15))
             UIBezierPath.bezierPathWithRoundedRect(CGRectMake(i * (w + 3), rect.height - h, w, h), 1.5).fill()
         }
     }

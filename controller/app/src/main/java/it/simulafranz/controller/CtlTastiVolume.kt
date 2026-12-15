@@ -193,6 +193,8 @@ object CtlTastiVolume {
 
     // indicatore a tema: carta in alto al centro, nome + barra + %; sparisce da solo dopo 1,6 s.
     // error: al posto della barra il motivo in ambra (comando non eseguito), resta 4 s
+    /** ANDROID (tema chiaro 14/12): al cambio di tema la finestrella si rifà con i colori nuovi */
+    fun themeChanged() { hud?.removeFromSuperview(); hud = null }
     private fun showHud(name: String, pct: Int, error: String?) {
         if (!Uk.onMain()) { Uk.async { showHud(name, pct, error) }; return }
         val host = UIViewController.host ?: return
@@ -200,11 +202,12 @@ object CtlTastiVolume {
         var h = hud
         if (h == null) {
             h = CtlCard(CGRectMake(0, 0, W, H)); h.userInteractionEnabled = false; h.accessibilityIdentifier = "volkeys.hud"
-            h.layer.borderWidth = 1.0; h.layer.borderColor = UIColor.colorWithWhite(1, 0.12).CGColor
-            h.layer.shadowColor = UIColor.blackColor; h.layer.shadowOpacity = 0.5; h.layer.shadowRadius = 12.0; h.layer.shadowOffset = CGSizeMake(0, 4)
+            // ANDROID (tema chiaro 14/12): nel chiaro popup bianco senza filo, ombra morbida nella tinta dei neutri
+            h.layer.borderWidth = CTL_T(1.0, 0.0); h.layer.borderColor = CTL_HAIR(0.12).CGColor
+            h.layer.shadowColor = CTL_T(UIColor.blackColor, CTL_CARD_SHADOW); h.layer.shadowOpacity = CTL_T(0.5, 0.18); h.layer.shadowRadius = 12.0; h.layer.shadowOffset = CGSizeMake(0, 4)
             val nl = CtlLabel(CGRectMake(16, 10, W - 100, 24), "", 16.0, true, CTL_INK); nl.adjustsFontSizeToFitWidth = true; nl.minimumScaleFactor = 0.75; h.addSubview(nl)
             val pl = CtlLabel(CGRectMake(W - 84, 10, 68, 24), "", 16.0, true, CTL_INK); pl.font = CtlDigits(18.0, true); pl.textAlignment = NSTextAlignmentRight; h.addSubview(pl)
-            val tr = UIView(CGRectMake(16, 46, W - 32, 10)); tr.backgroundColor = CTL_CARD2; tr.layer.cornerRadius = 5.0; tr.clipsToBounds = true; h.addSubview(tr)
+            val tr = UIView(CGRectMake(16, 46, W - 32, 10)); tr.backgroundColor = CTL_TRACK; tr.layer.cornerRadius = 5.0; tr.clipsToBounds = true; h.addSubview(tr)
             val fl = UIView(CGRectMake(0, 0, 0, 10)); fl.backgroundColor = CTL_TINT; tr.addSubview(fl)
             val ml = CtlLabel(CGRectMake(16, 34, W - 32, 36), "", 13.0, true, CTL_AMBER); ml.numberOfLines = 2; ml.adjustsFontSizeToFitWidth = true; ml.minimumScaleFactor = 0.8; h.addSubview(ml)
             hud = h; hudName = nl; hudPct = pl; hudTrack = tr; hudFill = fl; hudMsg = ml

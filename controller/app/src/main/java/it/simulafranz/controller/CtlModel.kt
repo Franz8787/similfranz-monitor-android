@@ -50,6 +50,8 @@ class CtlQueued(val path: String, var body: Map<String, Any?>, var done: ((Boole
 private const val kUncertainMaxAge = 120.0
 
 class CtlModel(ctx: Context, val prefs: SFPrefs) {
+    /** ANDROID (aggiornamento automatico 14/12): chiamato appena il monitor autorizza il controller (anche dopo un ricollegamento) */
+    var onAutorizzato: (() -> Unit)? = null
     val link: SFLink
     var stage: CtlStage = CtlStageSearching; private set
     var pinError: String? = null; private set              // "PIN non valido", "troppi tentativi…"
@@ -359,6 +361,7 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
             reconnectSince = 0.0
             SFLog.log(String.format(Locale.US, "autorizzato dal monitor \"%s\"%s", link.connectedName, if (back) " (ricollegato)" else ""))
             refreshScenarios()
+            Uk.async { onAutorizzato?.invoke() }          // ANDROID (14/12): controllo delle versioni SUBITO (aggiornamento automatico)
             wallUnsupported = false; Uk.async { sendWallClock() }      // ANDROID (guasti 22/11): ora del controller al monitor
             // ANDROID (audit 21/11): dopo un ricollegamento il registro si rilegge solo se è cambiata la sessione (absorb più sopra),
             // non da capo: le voci già lette restano
@@ -458,15 +461,31 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
     /** il collegamento fatica: l'ultima lettura è rimasta senza risposta, o le risposte arrivano lente (media oltre 0,7 s) */
     val linkSlow: Boolean get() = link.state == SFLinkConnected && (silent > 0 || pollRtt > 0.7)
     private var pollRtt = 0.0
+    // ANDROID (assistente del collegamento 14/12): ritardi delle letture dell'ultimo minuto (medio e massimo, in secondi)
+    private val rtts = ArrayDeque<Pair<Double, Double>>()
+    private fun notaRtt(r: Double) { val now = CACurrentMediaTime(); rtts.addLast(now to r); while (rtts.isNotEmpty() && now - rtts.first().first > 60) rtts.removeFirst() }
+    val rttMedio: Double get() = if (rtts.isEmpty()) 0.0 else rtts.sumOf { it.second } / rtts.size
+    val rttMassimo: Double get() = rtts.maxOfOrNull { it.second } ?: 0.0
+    val comandaUnAltro: Boolean get() = observing?.invoke() == true
 
     // ANDROID (collegamento 29/11): le richieste senza risposta si contano solo sul collegamento su cui sono partite. Prima una
     // richiesta rimasta in volo durante una caduta tornava «senza risposta» a ricollegamento già avviato e, sommata a una
     // precedente, lo chiudeva («il monitor non rispondeva più»): altri 7 s persi. Il conto riparte a ogni collegamento nuovo.
     private var silentSession = -1
+    // ANDROID (rete robusta 14/12): prima bastavano 2 richieste senza risposta (6 s) per chiudere il collegamento e ripartire da
+    // capo («collegamento chiuso») anche se il monitor eseguiva i comandi, solo in ritardo. Ora serve DAVVERO il silenzio:
+    // almeno 3 richieste di fila senza risposta E nessuna risposta da 15 s. Nel frattempo i comandi restano «in invio…».
+    private var lastOkAt = 0.0
+    private fun answered() { silent = 0; lastOkAt = CACurrentMediaTime() }
     private fun noAnswer(ls: Int) {
         if (ls < 0 || link.liveSession() != ls) return
-        if (silentSession != ls) { silentSession = ls; silent = 0 }
-        if (++silent >= 2) { silent = 0; link.resetAfterSilence() }
+        if (silentSession != ls) { silentSession = ls; silent = 0; lastOkAt = CACurrentMediaTime() }
+        ++silent
+        val quiet = CACurrentMediaTime() - lastOkAt
+        if (silent >= 3 && quiet >= 15) {
+            SFLog.log(String.format(Locale.US, "collegamento: %d richieste senza risposta, nessuna risposta da %.0f s: si riparte", silent, quiet))
+            silent = 0; link.resetAfterSilence()
+        }
     }
 
     private fun poll() {
@@ -477,7 +496,7 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
             polling = false
             // un collegamento può morire in silenzio: dopo due letture senza risposta si chiude e ci si ricollega
             if (status == 0) noAnswer(ls)
-            else { silent = 0; val rtt = CACurrentMediaTime() - lastPollAt; pollRtt = if (pollRtt == 0.0) rtt else pollRtt * 0.7 + rtt * 0.3 }   // ANDROID (dispositivi 29/11)
+            else { answered(); val rtt = CACurrentMediaTime() - lastPollAt; notaRtt(rtt); pollRtt = if (pollRtt == 0.0) rtt else pollRtt * 0.7 + rtt * 0.3 }   // ANDROID (dispositivi 29/11)
             if (status == 503) { notifyUpdate(); return@request }    // ANDROID (fix analisi 22/11, BUG-11): occupato, si rilegge al prossimo giro
             if (seq != cmdSeq && status == 200) return@request      // nel frattempo è partito un comando: lettura superata
             absorb(status, b)
@@ -593,12 +612,12 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
             // ora resta in coda e riparte dopo 1 s (Retry-After), fino alla scadenza normale della coda (15 s). Il monitor è vivo:
             // non conta come lettura a vuoto.
             if (status == 503) {
-                silent = 0
+                answered()
                 SFLog.log(String.format(Locale.US, "%s: monitor occupato (503), riprovo fra 1 s", q.label))
                 Uk.after(1.0) { flushQueue() }
                 notifyUpdate(); return@request
             }
-            silent = 0
+            answered()
             queue.remove(q)
             val ok: Boolean
             if (q.isLog) {
@@ -664,6 +683,8 @@ class CtlModel(ctx: Context, val prefs: SFPrefs) {
     }
     /** quanti comandi aspettano ancora la conferma */
     val queued: Int get() = queue.size
+    /** ANDROID (rete robusta 14/12): comandi già partiti almeno una volta e ancora senza conferma (monitor lento, non caduto) */
+    val inInvio: Int get() = queue.count { it.sentOnce }
 
     fun command(name: String, value: Any?) = command(name, value, null)
     fun command(name: String, value: Any?, done: ((Boolean, String?) -> Unit)?) = command(name, value, null, done)

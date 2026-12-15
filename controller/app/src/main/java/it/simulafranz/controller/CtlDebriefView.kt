@@ -23,7 +23,7 @@ fun CtlLogKindColor(kind: String?): UIColor {
 // rosso oltre (pre-shock < 5 s ideale; −18 % di sopravvivenza ogni 5 s). Frazione di compressione: verde ≥ 80 %, giallo ≥ 60 %, rosso sotto.
 fun CtlPauseColor(s: Double): UIColor = if (s <= 5) CTL_GREEN else (if (s <= 10) CTL_YELLOW else CTL_RED)
 fun CtlCcfColor(p: Double): UIColor = if (p >= 80) CTL_GREEN else (if (p >= 60) CTL_YELLOW else CTL_RED)
-fun CtlWorst(a: UIColor, b: UIColor): UIColor = if (a === CTL_RED || b === CTL_RED) CTL_RED else (if (a === CTL_YELLOW || b === CTL_YELLOW) CTL_YELLOW else CTL_GREEN)
+fun CtlWorst(a: UIColor, b: UIColor): UIColor = if (a == CTL_RED || b == CTL_RED) CTL_RED else (if (a == CTL_YELLOW || b == CTL_YELLOW) CTL_YELLOW else CTL_GREEN)
 private val wallFmt: SimpleDateFormat by lazy { SimpleDateFormat("HH:mm:ss", Locale.US) }
 private fun WallText(epoch: Double?): String = if (epoch == null || epoch <= 0) "" else synchronized(wallFmt) { wallFmt.format(Date((epoch * 1000).toLong())) }
 
@@ -149,15 +149,15 @@ class CtlDebriefView(val model: CtlModel, val archive: Map<String, Any?>? = null
         table = UITableView(card.bounds, UITableViewStylePlain)
         table.backgroundColor = UIColor.clearColor; table.separatorColor = CTL_LINE; table.rowHeight = 46.0; table.dataSource = this; table.delegate = this
         table.separatorInset = UIEdgeInsets(); table.layoutMargins = UIEdgeInsets(); table.cellLayoutMarginsFollowReadableWidth = false
-        table.indicatorStyle = UIScrollViewIndicatorStyleWhite; table.accessibilityIdentifier = "deb.table"
+        table.indicatorStyle = CTL_SCROLL_IND; table.accessibilityIdentifier = "deb.table"
         table.registerClass("c") { CtlDebriefCell(UITableViewCellStyleDefault, "c") }
         card.addSubview(table)
         // ANDROID (funzioni mancanti 22/11, IN-14): segmento «Trend»: grafico e tabella a passo 1 min (dal record, dall'istantanea di fine o dal vivo)
         trendG = CtlTrendGraph(CGRectMake(12, 12, card.bounds.width - 24, 250)); trendG.hidden = true; card.addSubview(trendG)
-        trendT = CtlScrollView(CGRectMake(12, 290, card.bounds.width - 24, card.bounds.height - 302)); trendT.hidden = true; trendT.indicatorStyle = UIScrollViewIndicatorStyleWhite; card.addSubview(trendT)
+        trendT = CtlScrollView(CGRectMake(12, 290, card.bounds.width - 24, card.bounds.height - 302)); trendT.hidden = true; trendT.indicatorStyle = CTL_SCROLL_IND; card.addSubview(trendT)
         trendH = UIView(CGRectMake(12, 268, card.bounds.width - 24, 18)); trendH.hidden = true; card.addSubview(trendH)
         empty = CtlLabel(CGRectInset(card.bounds, 40, 40), "", 16.0, false, CTL_INK3); empty.numberOfLines = 0; empty.textAlignment = NSTextAlignmentCenter; card.addSubview(empty)
-        teamScroll = CtlScrollView(card.bounds); teamScroll.indicatorStyle = UIScrollViewIndicatorStyleWhite; teamScroll.hidden = true
+        teamScroll = CtlScrollView(card.bounds); teamScroll.indicatorStyle = CTL_SCROLL_IND; teamScroll.hidden = true
         teamScroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag; teamScroll.accessibilityIdentifier = "deb.team"; card.addSubview(teamScroll)
         err.adjustsFontSizeToFitWidth = true; err.minimumScaleFactor = 0.8
         pendingNotice?.let { notice(it) }
@@ -405,7 +405,12 @@ class CtlDebriefView(val model: CtlModel, val archive: Map<String, Any?>? = null
         val c = CtlLabel(CGRectMake(12, 8, f.size.width - 24, 14), caption, 10.5, true, CTL_INK2); c.adjustsFontSizeToFitWidth = true; c.minimumScaleFactor = 0.75; t.addSubview(c)
         val v = CtlLabel(CGRectMake(12, 24, f.size.width - 24, 38), value, 28.0, true, color); v.font = CtlDigits(28.0, true); v.adjustsFontSizeToFitWidth = true; v.minimumScaleFactor = 0.5; t.addSubview(v)
         val d = CtlLabel(CGRectMake(12, 62, f.size.width - 24, f.size.height - 68), detail, 12.0, false, CTL_INK2); d.numberOfLines = 0; t.addSubview(d)
-        d.sizeToFit(); d.frame = CGRectMake(12, 62, f.size.width - 24, minOf(d.frame.size.height, f.size.height - 68))
+        d.sizeToFit()
+        // 15/12: testo più lungo della tessera (Allarmi con molti dettagli): righe intere con «…» invece dell'ultima riga tagliata a metà
+        val lh = UkText.paint(d.font).fontMetrics.let { (it.descent - it.ascent).toDouble() }
+        val nl = maxOf(1, Math.floor((f.size.height - 64) / lh).toInt())
+        if (d.frame.size.height > nl * lh + 1) { d.numberOfLines = nl; d.lineBreakMode = NSLineBreakByTruncatingTail }
+        d.frame = CGRectMake(12, 62, f.size.width - 24, minOf(d.frame.size.height, nl * lh + 1))
         t.clipsToBounds = true                     // ANDROID (funzioni 21/11): con molte scariche il dettaglio usciva dalla tessera
         tiles.addSubview(t)
     }

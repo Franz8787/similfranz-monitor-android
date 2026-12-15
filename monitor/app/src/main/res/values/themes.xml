@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ANDROID (target 34, 14/12): tema dell'app = quello di prima (nero, senza titolo, a tutto schermo). values-v31 aggiunge solo
+     la schermata iniziale di sistema di Android 12+ (nera, senza icona). -->
+<resources>
+    <style name="SFTema" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ANDROID (target 34, 14/12): Android 12+ mostra sempre una schermata iniziale di sistema prima dell'app. Nera e senza icona,
+     e l'app la toglie subito (SFCompat.togliSplashDiSistema): resta solo la schermata iniziale dell'app, non due di fila. -->
+<resources>
+    <style name="SFTema" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/sf_splash_vuota</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+</resources>

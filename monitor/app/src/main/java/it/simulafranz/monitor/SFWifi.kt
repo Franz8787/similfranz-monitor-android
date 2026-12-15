@@ -24,6 +24,7 @@ import android.os.Build
 import android.provider.Settings
 import it.simulafranz.core.SFLog
 import it.simulafranz.uk.Uk
+import it.simulafranz.uk.SFCompat
 import java.util.Locale
 
 class SFWifiNetwork {
@@ -92,7 +93,7 @@ class SFWifi private constructor() {
             f.addAction(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
             f.addAction(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION)
             f.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
-            try { ctx.registerReceiver(receiver, f) } catch (e: Exception) { SFLog.log("wifi: avvisi di sistema non disponibili: $e") }
+            try { SFCompat.registra(ctx, receiver, f) } catch (e: Exception) { SFLog.log("wifi: avvisi di sistema non disponibili: $e") }
         }
         SFLog.log(String.format(Locale.US, "wifi in app: %s%s", if (available) "disponibile" else "NON disponibile",
             if (mgr == null) " — WifiManager non disponibile" else ""))
@@ -255,6 +256,14 @@ class SFWifi private constructor() {
         val m = mgr
         if (!available || n == null || m == null) { done?.invoke(false, "rete non più visibile: aggiornare l'elenco"); return }
         if (joining) { done?.invoke(false, "collegamento già in corso"); return }
+        // ANDROID (target 34, 14/12): da Android 10 un'app non può più aggiungere né attivare reti Wi-Fi: si apre il pannello
+        // del Wi-Fi di Android, dove si sceglie la rete (su Android 9 resta tutto come prima)
+        if (!SFCompat.wifiDaApp) {
+            val ok = SFCompat.apriPannelloWifi(ctx)
+            SFLog.log(String.format(Locale.US, "wifi: collegamento a \"%s\" dal pannello di Android (%s)", net.ssid, if (ok) "aperto" else "non aperto"))
+            done?.invoke(false, if (ok) "su questo tablet la rete si sceglie nel pannello Wi-Fi di Android che si è aperto" else "scegli la rete da Impostazioni › Wi-Fi del tablet")
+            return
+        }
         var saved: WifiConfiguration? = null
         for (k in configured()) if (unquote(k.SSID) == net.ssid) { saved = k; break }
         var id = -1; var created = false

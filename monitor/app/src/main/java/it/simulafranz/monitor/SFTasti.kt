@@ -218,7 +218,7 @@ class SFTastiService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected(); SFTastiStato.servizio = this; SFTastiStato.servizioCambiato()
         SFTastiStato.log("servizio legato (processo " + android.os.Process.myPid() + ")")
-        try { registerReceiver(acceso, android.content.IntentFilter(Intent.ACTION_SCREEN_ON)) } catch (e: Exception) {}
+        try { it.simulafranz.uk.SFCompat.registra(this, acceso, android.content.IntentFilter(Intent.ACTION_SCREEN_ON)) } catch (e: Exception) {}
     }
     // ANDROID (tasti 01/12): il primo Home a schermo spento lo usa Android per riaccendere lo schermo; chi preme due volte
     // «perché non si accendeva» non deve caricare il defibrillatore: per 1 s dopo la riaccensione i tasti sono del monitor

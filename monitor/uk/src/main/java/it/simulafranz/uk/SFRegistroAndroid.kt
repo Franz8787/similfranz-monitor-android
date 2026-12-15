@@ -6,11 +6,14 @@
 // WRITE_EXTERNAL_STORAGE e READ_EXTERNAL_STORAGE (senza READ Android 9 non monta la memoria in scrittura; li danno scripts/installa*.sh e scripts/chiave-aggiornamenti.sh). Senza permesso l'app NON lo
 // chiede a schermo (davanti ai partecipanti) e ripiega su Android › data › <pacchetto> › files › log (leggibile con adb).
 // Ogni file nuovo si annuncia al MediaScanner, così compare subito anche via MTP.
+// ANDROID (target 34, 14/12): STESSA CARTELLA su tutte le versioni. Android 10: come Android 9 (requestLegacyExternalStorage
+// nel manifest). Da Android 11 l'app scrive i PROPRI file in Documents senza permesso (archiviazione delimitata): niente
+// permesso da chiedere, si prova a scrivere un file di prova; se non si può (per esempio la cartella è di un'installazione
+// precedente dell'app, poi disinstallata) si ripiega su Android › data come sopra. scripts/prendi-log.sh legge tutte e due.
 // Arresti: il gestore di sistema resta (si chiama dopo aver scritto il file crash_…txt).
 package it.simulafranz.uk
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
@@ -27,11 +30,15 @@ object SFRegistroAndroid {
     /** Documenti › similFranz › log › <app> se c'è il permesso, altrimenti Android › data › <pacchetto> › files › log */
     private fun scegli(app: Context): File {
         val p = pubblica
-        if (p != null && app.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED &&
-            app.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED)
-            try { p.mkdirs(); if (p.isDirectory && p.canWrite()) { dove = "Documenti › similFranz › log"; return p } } catch (e: Exception) {}
+        if (p != null && SFCompat.scritturaOk(app) && SFCompat.letturaOk(app))
+            try { p.mkdirs(); if (p.isDirectory && scrivibile(p)) { dove = "Documenti › similFranz › log"; return p } } catch (e: Exception) {}
         dove = "Android › data › " + app.packageName + " › files › log"
         return try { app.getExternalFilesDir("log") } catch (e: Exception) { null } ?: File(app.filesDir, "log")
+    }
+    /** fino ad Android 10 come prima (canWrite); da Android 11 si prova davvero a creare un file */
+    private fun scrivibile(d: File): Boolean {
+        if (!SFCompat.memoriaLibera()) return d.canWrite()
+        return try { val f = File(d, ".prova-scrittura"); f.writeText("ok"); f.delete(); true } catch (e: Exception) { false }
     }
     /** permesso dato dopo l'avvio (scripts/chiave-aggiornamenti.sh, aggiornamento): si passa a Documenti senza riavviare */
     private fun riprova() {
@@ -81,7 +88,7 @@ object SFRegistroAndroid {
         })
         // schermo acceso/spento
         try {
-            app.registerReceiver(object : android.content.BroadcastReceiver() {
+            SFCompat.registra(app, object : android.content.BroadcastReceiver() {
                 override fun onReceive(c: Context, i: android.content.Intent) { SFRegistro.scrivi(SFRegistro.STATO, if (i.action == android.content.Intent.ACTION_SCREEN_ON) "schermo acceso" else "schermo spento") }
             }, android.content.IntentFilter().apply { addAction(android.content.Intent.ACTION_SCREEN_ON); addAction(android.content.Intent.ACTION_SCREEN_OFF) })
         } catch (e: Exception) {}

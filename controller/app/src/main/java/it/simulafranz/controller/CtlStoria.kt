@@ -40,7 +40,8 @@ class CtlStoria(val m: CtlModel) {
         // tornare alla regia (tasto Home, schermo spento) → lì sì si sospende.
         var viewerOpen = 0
         var viewerGone: (() -> Unit)? = null
-        fun canWrite(): Boolean = Uk.ctx.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        // ANDROID (target 34, 14/12): da Android 11 i PDF dell'app in Documents/Storia Sim non chiedono permesso (SFCompat)
+        fun canWrite(): Boolean = it.simulafranz.uk.SFCompat.scritturaOk(Uk.ctx)
         fun askWrite(then: (Boolean) -> Unit) {
             if (canWrite()) { then(true); return }
             permWaiters.add(then)

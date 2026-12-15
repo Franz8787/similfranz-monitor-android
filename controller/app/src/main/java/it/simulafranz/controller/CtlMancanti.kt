@@ -92,7 +92,7 @@ class CtlFxPanel(frame: CGRect, private val m: CtlModel) : UIView(frame) {
     var observing: () -> Boolean = { false }
     var flash: (String) -> Unit = { _ -> }
     var obsWho: () -> String = { "" }
-    private lateinit var subL: UILabel
+    private lateinit var subL: UILabel; private lateinit var titleL: UILabel
     private val PW = 820.0; private val PH = 676.0
     private val card: UIView
     private val tabs = ArrayList<CtlButton>()
@@ -111,22 +111,22 @@ class CtlFxPanel(frame: CGRect, private val m: CtlModel) : UIView(frame) {
     private val labVals = LinkedHashMap<String, Double>(); private val labSent = HashSet<String>()
 
     init {
-        backgroundColor = UIColor.colorWithWhite(0, 0.45)
+        backgroundColor = CTL_SCRIM(0.45)      // ANDROID (tema chiaro 14/12): velo nel tema
         card = CtlCard(CGRectMake(Math.max(8.0, (frame.width - PW) / 2), Math.floor((frame.height - PH) / 2), PW, PH))
         card.layer.borderWidth = 1.5; card.layer.borderColor = CTL_TINT.colorWithAlphaComponent(0.55).CGColor
         addSubview(card)
-        card.addSubview(CtlLabel(CGRectMake(20, 14, PW - 180, 28), "Funzioni avanzate", 22.0, true, CTL_INK))
+        titleL = CtlLabel(CGRectMake(20, 14, PW - 180, 28), "Funzioni avanzate", 22.0, true, CTL_INK); card.addSubview(titleL)
         subL = CtlLabel(CGRectMake(20, 42, PW - 180, 18), "", 12.5, false, CTL_INK2); subL.adjustsFontSizeToFitWidth = true; subL.minimumScaleFactor = 0.8; card.addSubview(subL)
         val close = CtlButton.buttonWithTitle("Chiudi", CtlButtonQuiet, null, CGRectMake(PW - 20 - 120, 16, 120, 40)) { close() }
         close.accessibilityIdentifier = "fx.close"; card.addSubview(close)
-        val names = listOf("Trend", "Linee e ventilazione", "Allarmi", "Distrattori ed esami")
-        val tw = (PW - 40 - 3 * 8) / 4
+        val names = listOf("Trend", "Limiti e ritardi", "Distrattori ed esami")      // 15/12: linee e ventilazione stanno nelle tessere PA, Respiro e TEMP
+        val tw = (PW - 40 - 2 * 8) / 3
         for ((i, t) in names.withIndex()) {
             val b = CtlButton.buttonWithTitle(t, CtlButtonQuiet, null, CGRectMake(20 + i * (tw + 8), 68, tw, 44)) { select(i) }
             b.titleLabel.font = UIFont.boldSystemFontOfSize(14); b.maxLines = 1; b.accessibilityIdentifier = "fx.tab.$i"; tabs.add(b); card.addSubview(b)
         }
         msg = CtlLabel(CGRectMake(20, PH - 30, PW - 40, 20), "", 12.5, false, CTL_INK2); msg.adjustsFontSizeToFitWidth = true; msg.minimumScaleFactor = 0.75; card.addSubview(msg)
-        body = CtlScrollView(CGRectMake(20, 122, PW - 40, PH - 122 - 36)); body.indicatorStyle = UIScrollViewIndicatorStyleWhite; card.addSubview(body)
+        body = CtlScrollView(CGRectMake(20, 122, PW - 40, PH - 122 - 36)); body.indicatorStyle = CTL_SCROLL_IND; card.addSubview(body)
     }
 
     // MARK: apertura
@@ -154,12 +154,17 @@ class CtlFxPanel(frame: CGRect, private val m: CtlModel) : UIView(frame) {
 
     fun select(i: Int) {
         tab = i
-        for ((k, b) in tabs.withIndex()) b.setStyle(if (k == i) CtlButtonFilled else CtlButtonQuiet, CTL_TINT)
+        // 15/12: 10-12 = pagine aperte dalle tessere (PA, Respiro/Ventilazione, TEMP): senza le schede, col titolo della pagina
+        val page = i >= 10
+        titleL.text = when (i) { 10 -> "Pressione: linea arteriosa, PVC e PPV"; 11 -> "Respiro/Ventilazione: ventilatore e pallone"; 12 -> "Temperatura centrale (T2)"; else -> "Funzioni avanzate" }
+        for (b in tabs) b.hidden = page
+        body.frame = if (page) CGRectMake(20, 70, PW - 40, PH - 70 - 36) else CGRectMake(20, 122, PW - 40, PH - 122 - 36)
+        for ((k, b) in tabs.withIndex()) b.setStyle(if (k == i) CtlButtonChosen else CtlButtonQuiet, CTL_TINT)      // ANDROID (tema chiaro 14/12): scelta (Chosen: nello scuro piena come prima, nel chiaro tinta con il filo)
         for (v in body.subviews.toList()) v.removeFromSuperview()
         updaters.clear(); graph = null; colLabels.clear(); tableScroll = null
         val W = body.bounds.width
         val v = UIView(CGRectMake(0, 0, W, 10)); body.addSubview(v)
-        val h = when (i) { 0 -> buildTrend(v); 1 -> buildLines(v); 2 -> buildAlarms(v); else -> buildDistractors(v) }
+        val h = when (i) { 0 -> buildTrend(v); 1 -> buildAlarms(v); 10 -> buildPress(v); 11 -> buildVent(v); 12 -> buildT2(v); else -> buildDistractors(v) }
         v.frame = CGRectMake(0, 0, W, h + 8); body.contentSize = CGSizeMake(W, h + 8); body.setContentOffset(CGPointMake(0, 0), false)
         refresh()
     }
@@ -197,7 +202,8 @@ class CtlFxPanel(frame: CGRect, private val m: CtlModel) : UIView(frame) {
         }
         updaters.add {
             val cur = if (justTouched(key)) (local[key] as? Int ?: get()) else get()
-            for ((i, b) in bs.withIndex()) { val on = i == cur; b.setStyle(if (on) CtlButtonFilled else CtlButtonQuiet, if (i == 0) CTL_TINT else color)   // la scelta di serie (prima) è neutra
+            for ((i, b) in bs.withIndex()) { val on = i == cur; b.setStyle(if (on) CtlButtonChosen else CtlButtonQuiet, if (i == 0) CTL_TINT else color)      // ANDROID (tema chiaro 14/12): Chosen
+                  // la scelta di serie (prima) è neutra
                 val t = (if (on) "● " else "") + items[i]; if (b.titleForState(UIControlStateNormal) != t) b.setTitle(t, UIControlStateNormal) }
         }
         return yy + 52
@@ -271,8 +277,8 @@ class CtlFxPanel(frame: CGRect, private val m: CtlModel) : UIView(frame) {
         if (!ts.isDragging) ts.setContentOffset(CGPointMake(0, Math.max(0.0, h - ts.bounds.height)), false)
     }
 
-    // MARK: Linee e ventilazione
-    private fun buildLines(v: UIView): Double {
+    // MARK: Pressioni invasive (15/12: dalla tessera PA) — linea arteriosa, PVC, PPV
+    private fun buildPress(v: UIView): Double {
         var y = 0.0
         val al = { fxM(st()["art_line"]) }
         y = header(v, y, "LINEA ARTERIOSA (si collega dalla tessera ART delle sonde)")
@@ -304,12 +310,19 @@ class CtlFxPanel(frame: CGRect, private val m: CtlModel) : UIView(frame) {
         y = stepper(v, y, "PVC", "cvp.v", 1, 0, 40, { fxI(st()["cvp_mmhg"], 6) }, { n -> send("set_cvp", n) }, { n -> "$n mmHg" })
         y = choice(v, y, "Forma dell'onda", "cvp.wave", listOf("Normale (a, c, v)", "Onde v grandi", "Tamponamento (y smussata)"),
                    { listOf("normal", "large_v", "tamponade").indexOf(st()["cvp_waveform"] ?: "normal") }, { i -> send("set_cvp_waveform", listOf("normal", "large_v", "tamponade")[i]) })
-        y = header(v, y, "TEMPERATURA CENTRALE (T2)")
-        y = choice(v, y, "Sonda esofagea/vescicale", "t2.on", listOf("Non collegata", "Collegata"), { if (fxB(fxM(st()["sensors"])["temp2"])) 1 else 0 },
-                   { i -> send("set_sensor", mapOf("sensor" to "temp2", "connected" to (i == 1))) }, CTL_GREEN)
-        y = stepper(v, y, "T2 (centrale)", "t2.v", 1, 300, 420, { fxD(st()["temperature2_c"])?.let { Math.round(it * 10).toInt() } },
-                    { n -> send("set_temperature2", n / 10.0) }, { n -> fxF("%.1f °C", n / 10.0) })
-        y = header(v, y, "VENTILAZIONE")
+        y = header(v, y, "PPV (variazione respiratoria della pressione)")
+        val ve = { fxM(st()["ventilation"]) }
+        y = choice(v, y, "PPV (variazione respiratoria della pressione)", "vent.ppv", listOf("Automatica", "5 %", "10 %", "15 %", "20 %"),
+                   { if (ve()["ppv_mode"] != "instructor") 0 else listOf(5, 10, 15, 20).indexOf(fxI(ve()["ppv_percent"], 0)) + 1 },
+                   { i -> send("set_ppv", if (i == 0) "auto" else listOf(5, 10, 15, 20)[i - 1]) })
+        y = note(v, y, "Automatica: cresce con l'ipovolemia (FC alta, PA bassa). Si vede solo col ventilatore e la linea arteriosa.")
+        return y
+    }
+
+    // MARK: Ventilazione (15/12: dalla tessera Respiro/Ventilazione)
+    private fun buildVent(v: UIView): Double {
+        var y = 0.0
+        y = header(v, y, "MODO DI VENTILAZIONE")
         val ve = { fxM(st()["ventilation"]) }
         y = live(v, y) { val w = ve(); val ppv = fxM(st()["monitor_numerics"])["ppv_percent"]
             when (w["mode"]) { "ventilator" -> if (fxB(w["disconnected"])) "Ventilatore SCOLLEGATO: il monitor dà APNEA dopo il ritardo" else "Ventilatore ${fxI(w["rate_rpm"], 12)}/min, ${fxI(w["tidal_ml"], 450)} ml" + (if (ppv != null) " · PPV $ppv %" else "")
@@ -324,10 +337,19 @@ class CtlFxPanel(frame: CGRect, private val m: CtlModel) : UIView(frame) {
         y = choice(v, y, "Ventilatore scollegato (guasto)", "vent.disc", listOf("Collegato", "Scollegato"), { if (fxB(ve()["disconnected"])) 1 else 0 },
                    { i -> if (ve()["mode"] != "ventilator") { msg.text = "ⓘ Prima scegli «Ventilatore»"; msg.textColor = CTL_YELLOW; false } else send("set_ventilation", mapOf("disconnected" to (i == 1))) }, CTL_ORANGE)
         y = choice(v, y, "Via aerea avanzata (pallone)", "vent.aw", listOf("No", "Sì"), { if (fxB(ve()["advanced_airway"])) 1 else 0 }, { i -> send("set_ventilation", mapOf("advanced_airway" to (i == 1))) })
-        y = choice(v, y, "PPV (variazione respiratoria della pressione)", "vent.ppv", listOf("Automatica", "5 %", "10 %", "15 %", "20 %"),
-                   { if (ve()["ppv_mode"] != "instructor") 0 else listOf(5, 10, 15, 20).indexOf(fxI(ve()["ppv_percent"], 0)) + 1 },
-                   { i -> send("set_ppv", if (i == 0) "auto" else listOf(5, 10, 15, 20)[i - 1]) })
-        y = note(v, y, "Automatica: cresce con l'ipovolemia (FC alta, PA bassa). Si vede solo col ventilatore e la linea arteriosa.")
+        y = note(v, y, "La PPV (variazione respiratoria della pressione) è con la linea arteriosa: tessera PA.")
+        return y
+    }
+
+    // MARK: Temperatura centrale (15/12: dalla tessera TEMP)
+    private fun buildT2(v: UIView): Double {
+        var y = 0.0
+        y = header(v, y, "TEMPERATURA CENTRALE (T2)")
+        y = choice(v, y, "Sonda esofagea/vescicale", "t2.on", listOf("Non collegata", "Collegata"), { if (fxB(fxM(st()["sensors"])["temp2"])) 1 else 0 },
+                   { i -> send("set_sensor", mapOf("sensor" to "temp2", "connected" to (i == 1))) }, CTL_GREEN)
+        y = stepper(v, y, "T2 (centrale)", "t2.v", 1, 300, 420, { fxD(st()["temperature2_c"])?.let { Math.round(it * 10).toInt() } },
+                    { n -> send("set_temperature2", n / 10.0) }, { n -> fxF("%.1f °C", n / 10.0) })
+        y = note(v, y, "Sul monitor compare come T2, sotto la temperatura della sonda cutanea.")
         return y
     }
 

@@ -2,16 +2,17 @@
 // similFranz Controller — avvio dell'app e comandi di verifica via URL (simulafranz-controller://...).
 // ANDROID: l'AppDelegate dell'iPad qui è l'attività unica. In più: permesso di posizione (Android 9 lo vuole per la
 // ricerca Wi-Fi Direct), chiesto al primo avvio; identità del tablet (CtlIdentity).
+// ANDROID (target 34, 14/12): permessi chiesti con una spiegazione breve prima della finestra di Android (CtlPermessi):
+// Wi-Fi Direct (posizione fino ad Android 12, «Dispositivi nelle vicinanze» da Android 13) e, una volta sola, «Installa app
+// sconosciute» per l'aggiornamento con un clic. Se gli script adb li hanno già dati (Tab Active 2) non compare niente.
 package it.simulafranz.controller
 
-import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.util.DisplayMetrics
 import android.util.Log
-import android.view.View
 import android.view.WindowManager
 import it.simulafranz.core.SFLog
 import it.simulafranz.core.SFRegistro
@@ -54,6 +55,7 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        SFCompat.togliSplashDiSistema(this)          // ANDROID (target 34, 14/12): Android 12+, niente doppia schermata iniziale
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)      // lo schermo resta acceso durante lo scenario
         Uk.ctx = this
@@ -77,6 +79,7 @@ class MainActivity : Activity() {
         val sw = maxOf(dm.widthPixels, dm.heightPixels); val sh = minOf(dm.widthPixels, dm.heightPixels)
         CTL_W = maxOf(1024.0, Math.floor(CTL_H * sw / sh))
         UkRootView.prepare(sw, sh, CTL_W, CTL_H)
+        CtlThemeLoad(prefs)                  // ANDROID (tema chiaro 14/12): aspetto scelto (di serie scuro), prima di costruire le viste
         val rv = UkRootView(CTL_W, CTL_H)
         rv.root.backgroundColor = CTL_BG                                     // eventuale avanzo di un punto: stesso colore della pagina
         UIViewController.designWidth = CTL_W; UIViewController.designHeight = CTL_H      // schermate modali (editor, debriefing)
@@ -86,21 +89,36 @@ class MainActivity : Activity() {
         CtlTastiVolume.install(model, this)      // ANDROID (tasti del volume 13/12): collegati, + e − chiedono a quale dispositivo vanno
         setContentView(rv)
         rv.canvas.addSubview(vc.view)
+        // ANDROID (tema chiaro 14/12): cambio di tema dal menu del monitor: si salva la scelta e la regia si ricostruisce subito con
+        // i colori nuovi (nessun riavvio). Lo stato del paziente sta nel modello (che resta); la nuova regia eredita dalla vecchia
+        // pannello aperto e modifiche in attesa (come AppDelegate applyTheme: dell'iPad)
+        CtlThemeSet = { light ->
+            if (light != CtlLight) {
+                CtlLight = light
+                prefs.setString("sf_theme", if (light) "light" else "dark")
+                val old = vc
+                old.retire()
+                rv.root.backgroundColor = CTL_BG
+                vc = CtlViewController(model, old)
+                rv.canvas.addSubview(vc.view)
+                CtlTastiVolume.themeChanged()
+                SFLog.log("tema " + (if (light) "chiaro" else "scuro"))
+            }
+        }
         hideBars()
 
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), kLocationRequest)
+        // ANDROID (target 34, 14/12): spiegazione breve nel tema, poi la finestra di Android (prima: subito la finestra)
+        CtlPermessi.primoAvvio(this, kLocationRequest)
+        // ANDROID (assistente del collegamento 14/12)
+        CtlAssistente.attuale = CtlAssistente(this, model) { try { requestPermissions(SFCompat.permessiWifiDirect(), kLocationRequest) } catch (e: Exception) {} }
         handleIntent(intent)
         CtlStoria.viewerGone = { if (!started && CtlStoria.viewerOpen == 0) { SFLog.log("Storia Sim chiusa senza tornare alla regia: controller sospeso"); model.suspend() } }
     }
 
     private fun version(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
 
-    @Suppress("DEPRECATION")
-    private fun hideBars() {
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-    }
+    // ANDROID (target 34, 14/12): stesse bandierine di prima su Android 9–10, WindowInsetsController da Android 11 (SFCompat)
+    private fun hideBars() = SFCompat.nascondiBarre(window)
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideBars() }
     // ANDROID (pannello RCP 22/11): istante vero dell'ultimo dito appoggiato (ev.eventTime, sulla scala di CACurrentMediaTime):
     // «Batti il tempo» misura gli intervalli fra i tocchi da qui, non dal momento (a volte ritardato) in cui l'evento arriva alla vista
@@ -122,9 +140,11 @@ class MainActivity : Activity() {
         // ANDROID (storia sim 22/11): permesso di scrittura per i PDF della Storia Sim
         if (requestCode == kStoragePermRequest) { CtlStoria.permissionResult(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED); return }
         if (requestCode != kLocationRequest) return
-        val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        // ANDROID (target 34, 14/12): posizione (Android 9–12) o «Dispositivi nelle vicinanze» (Android 13+)
+        val ok = SFCompat.wifiDirectOk(this)
         SFLog.log(if (ok) "permesso di posizione concesso (ricerca Wi-Fi Direct)" else "permesso di posizione NEGATO: la ricerca dei monitor non funzionerà")
         if (ok && started) { model.link.stop(); model.link.start() }
+        CtlPermessi.dopoWifi(this)
     }
 
     // applicationDidBecomeActive / applicationDidEnterBackground
@@ -132,8 +152,10 @@ class MainActivity : Activity() {
         super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); started = true; model.start()
         screenFree = false; lastBusyAt = android.os.SystemClock.elapsedRealtime()      // ANDROID (consumi 29/11)
         screenTimer?.invalidate(); screenTimer = NSTimer.scheduledTimerWithTimeInterval(30.0, true) { screenCheck() }
+        model.link.aSchermo(true)                                        // ANDROID (bassa latenza 14/12)
+        CtlAssistente.attuale?.start()                                   // ANDROID (assistente del collegamento 14/12)
     }
-    override fun onPause() { screenTimer?.invalidate(); screenTimer = null; super.onPause() }
+    override fun onPause() { model.link.aSchermo(false); CtlAssistente.attuale?.stop(); screenTimer?.invalidate(); screenTimer = null; super.onPause() }
     // ANDROID (fix analisi 22/11, BUG-05): se a coprire la regia è il visore/cartella di Storia Sim (attività nostra) il controller NON
     // si sospende (prima: comando rilasciato sul monitor, collegamento chiuso, ri-autorizzazione fantasma). Si sospende quando il
     // visore se ne va senza tornare alla regia (tasto Home, schermo spento): viewerGone.

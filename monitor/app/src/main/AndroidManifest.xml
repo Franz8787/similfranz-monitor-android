@@ -13,6 +13,10 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Android 9 lo richiede (a runtime) per leggere l'elenco delle reti Wi-Fi -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- ANDROID (target 34, 14/12): Android 12 vuole la posizione approssimativa insieme a quella precisa; da Android 13 la rete
+         Wi-Fi Direct per il controller vuole «Dispositivi Wi-Fi nelle vicinanze» (senza posizione: neverForLocation) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" tools:targetApi="33" />
     <!-- ANDROID (sala 22/11): «Sala» in diretta per il controller (fotocamera frontale + microfono, niente salvato) -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -27,12 +31,18 @@
     <!-- ANDROID (aggiornamento con un clic 13/12): ☰ › Aggiornamenti installa l'APK scaricato (Android chiede sempre conferma) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- ANDROID (registro tecnico 13/12): registro tecnico in Documenti › similFranz › log (Android 9; lo dà scripts/installa.sh) -->
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <!-- ANDROID (target 34, 14/12): servono solo fino ad Android 10; da Android 11 l'app scrive i propri file in Documents senza permesso -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <application
         android:label="@string/app_name_long"
         android:icon="@mipmap/ic_launcher"
-        android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        android:requestLegacyExternalStorage="true"
+        android:theme="@style/SFTema"
+        tools:targetApi="29">
+        <!-- ANDROID (target 34, 14/12): SFTema = Theme.Black.NoTitleBar.Fullscreen di prima; da Android 12 (values-v31) la schermata
+             iniziale di sistema è nera e senza icona (la schermata iniziale è quella dell'app). requestLegacyExternalStorage:
+             su Android 10 il registro tecnico funziona come su Android 9. -->
         <!-- ANDROID (audit 26/11, BUG-A2): configChanges completo: base, SIM, lingua o carattere non ricreano l'attività durante una sessione -->
         <activity
             android:name=".MainActivity"

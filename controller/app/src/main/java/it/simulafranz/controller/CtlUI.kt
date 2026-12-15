@@ -24,33 +24,128 @@ var CTL_W = 1228.0
 const val CTL_H = 768.0
 
 fun CtlRGB(r: Double, g: Double, b: Double): UIColor = UIColor.colorWithRed(r, g, b, 1)
-val CTL_BG = CtlRGB(0.035, 0.045, 0.060)     // pagina
-val CTL_CARD = CtlRGB(0.085, 0.105, 0.135)     // carte
-val CTL_CARD2 = CtlRGB(0.130, 0.155, 0.195)     // elementi in rilievo dentro le carte
-val CTL_LINE = UIColor.colorWithWhite(1, 0.09)
-val CTL_INK = CtlRGB(0.94, 0.96, 0.98)
-val CTL_INK2 = CtlRGB(0.66, 0.71, 0.77)
+
+// ANDROID (tema chiaro 14/12): come il controller iPad (CtlUI.h, 05/12): scuro (di serie, identico a prima) o chiaro, scelto dal
+// menu del monitor («Aspetto») e ricordato nelle preferenze («sf_theme»). Tutti i colori passano da questi gettoni: CTL_T(scuro, chiaro)
+// vale al momento in cui la vista viene costruita; al cambio di tema la regia si ricostruisce da capo (CtlThemeSet → MainActivity).
+// Tema chiaro (OKLCH, vedi iPadMini1_Controller/PROGETTO_LAYOUT_CONTROLLER.md § 8 Temi): neutri freddi nella tinta dell'accento
+// (h 252, croma 0,002-0,022), carte bianche con ombra leggerissima, un solo accento blu; clinici a luminosità percepita uguale
+// (L 51-53 %), stati più saturi e separati per tinta. Contrasto AA (≥ 4,5:1 testo, ≥ 3:1 testo grande).
+var CtlLight = false
+/** ANDROID (tema chiaro 14/12): voce «Aspetto» nel menu del monitor visibile solo a lavoro collaudato (resta spenta nelle release intermedie) */
+const val kCtlTemaChiaroPronto = true
+fun <T> CTL_T(dark: T, light: T): T = if (CtlLight) light else dark
+fun CtlThemeLoad(prefs: it.simulafranz.core.SFPrefs) { CtlLight = prefs.string("sf_theme") == "light" }
+/** cambio di tema: lo installa MainActivity (salva la scelta e ricostruisce la regia) */
+var CtlThemeSet: (Boolean) -> Unit = { CtlLight = it }
+
+val CTL_BG get() = CTL_T(CtlRGB(0.035, 0.045, 0.060), CtlRGB(0.878, 0.898, 0.925))     // pagina (chiaro 14/12: più scuro, richiesta dell'utente, le carte emergono)
+val CTL_CARD get() = CTL_T(CtlRGB(0.085, 0.105, 0.135), CtlRGB(1.000, 1.000, 1.000))     // carte (chiaro: bianco puro)
+val CTL_CARD2 get() = CTL_T(CtlRGB(0.130, 0.155, 0.195), CtlRGB(0.897, 0.918, 0.942))     // elementi in rilievo dentro le carte
+fun CTL_NAVY_A(a: Double): UIColor = UIColor.colorWithRed(0.120, 0.185, 0.257, a)        // inchiostro blu-notte dei neutri (separatori, veli, ombre del chiaro)
+val CTL_LINE get() = CTL_T(UIColor.colorWithWhite(1, 0.09), CTL_NAVY_A(0.14))
+/** ANDROID (tema chiaro 14/12): bordi, separatori, binari (scuro: bianco ad alfa a, come prima) */
+fun CTL_HAIR(a: Double): UIColor = CTL_T(UIColor.colorWithWhite(1, a), CTL_NAVY_A(minOf(0.5, a * 0.8 + 0.05)))
+/** velo sotto i fogli (scuro: nero ad alfa a) */
+fun CTL_SCRIM(a: Double): UIColor = CTL_T(UIColor.colorWithWhite(0, a), CTL_NAVY_A(minOf(0.28, a * 0.5)))
+/** pannellino sotto una scritta su immagine */
+fun CTL_SHADE(a: Double): UIColor = CTL_T(UIColor.colorWithWhite(0, a), UIColor.colorWithWhite(1, a * 1.4))
+val CTL_INK get() = CTL_T(CtlRGB(0.94, 0.96, 0.98), CtlRGB(0.087, 0.116, 0.150))
+val CTL_INK2 get() = CTL_T(CtlRGB(0.66, 0.71, 0.77), CtlRGB(0.279, 0.317, 0.360))
 // ANDROID (affordance 22/11, CTL-20 / W-16): INK3 più chiaro (4,7:1 su CARD2, 5,4:1 su CARD; prima 3,7:1): contrasto AA anche per
 // le didascalie piccole e le etichette di stato
-val CTL_INK3 = CtlRGB(0.52, 0.57, 0.63)
-val CTL_TINT = CtlRGB(0.04, 0.52, 1.00)        // azzurro di sistema: tutto ciò che si tocca
-val CTL_GREEN = CtlRGB(0.19, 0.82, 0.35)
-val CTL_RED = CtlRGB(1.00, 0.27, 0.23)
-val CTL_ORANGE = CtlRGB(1.00, 0.62, 0.04)
-val CTL_YELLOW = CtlRGB(1.00, 0.84, 0.04)
+val CTL_INK3 get() = CTL_T(CtlRGB(0.52, 0.57, 0.63), CtlRGB(0.355, 0.393, 0.438))
+val CTL_TINT get() = CTL_T(CtlRGB(0.04, 0.52, 1.00), CtlRGB(0.005, 0.376, 0.756))        // azzurro di sistema: tutto ciò che si tocca
+val CTL_GREEN get() = CTL_T(CtlRGB(0.19, 0.82, 0.35), CtlRGB(0.147, 0.465, 0.120))
+val CTL_RED get() = CTL_T(CtlRGB(1.00, 0.27, 0.23), CtlRGB(0.682, 0.085, 0.061))
+val CTL_ORANGE get() = CTL_T(CtlRGB(1.00, 0.62, 0.04), CtlRGB(0.690, 0.260, 0.028))     // sola osservazione, tasti armati
+val CTL_YELLOW get() = CTL_T(CtlRGB(1.00, 0.84, 0.04), CtlRGB(0.669, 0.381, 0.000))     // IN ATTESA (chiaro: ambra pulita, testo ≥ 4,5:1)
+val CTL_YELLOW_FILL get() = CTL_T(CTL_YELLOW, CtlRGB(0.965, 0.597, 0.083))               // IN ATTESA per pieni e bordi (chiaro: ambra di sistema)
 // ANDROID (affordance 22/11, SISTEMA §3): ambra = attenzione dell'istruttore (silenziato, comanda un altro, in pausa);
 // l'arancione resta per la terapia elettrica e le cose «armate» (secondo tocco). Testo scuro sui fondi chiari pieni.
-val CTL_AMBER = CtlRGB(1.00, 0.69, 0.13)
-val CTL_ON_LIGHT = CtlRGB(0.04, 0.07, 0.05)
+val CTL_AMBER get() = CTL_T(CtlRGB(1.00, 0.69, 0.13), CtlRGB(0.611, 0.316, 0.010))
+val CTL_ON_LIGHT = CtlRGB(0.04, 0.07, 0.05)                                             // testo scuro sui fondi chiari pieni
+val CTL_ON_DARK = UIColor.whiteColor                                                    // testo bianco sui fondi scuri pieni
+val CTL_ON_GREEN get() = CTL_T(CtlRGB(0.04, 0.08, 0.04), UIColor.whiteColor)           // testo sui tasti pieni verdi
+val CTL_ON_ORANGE get() = CTL_T(CtlRGB(0.10, 0.06, 0.0), UIColor.whiteColor)           // testo sui tasti pieni arancioni
+val CTL_ON_WARN = CtlRGB(0.10, 0.08, 0.0)                                               // testo sui tasti pieni gialli / ambra
+// ANDROID (tema chiaro 14/12): gettoni dei fondi e testi semantici (strisce, avvisi, barre), stessi valori dell'iPad.
+// Nello scuro ognuno vale esattamente il colore fisso che c'era prima nel punto in cui si usa.
+val CTL_STATUSBAR get() = CTL_T(CtlRGB(0.06, 0.075, 0.10), CtlRGB(0.942, 0.956, 0.973))   // barra di stato in cima
+val CTL_WARN_LIGHT_BG = CtlRGB(0.995, 0.949, 0.868)                                     // avvisi ambra nel chiaro
+val CTL_WARN_INK_LIGHT = CtlRGB(0.431, 0.255, 0.030)
+val CTL_OBS_BG_LIGHT = CtlRGB(1.000, 0.922, 0.861)                                       // fascia di sola osservazione nel chiaro
+val CTL_OBS_INK_LIGHT = CtlRGB(0.525, 0.217, 0.035)
+val CTL_INFO_BG_LIGHT = CtlRGB(0.900, 0.948, 0.999)                                      // carte azzurre nel chiaro
+val CTL_INFO_INK_LIGHT = CtlRGB(0.062, 0.296, 0.572)
+val CTL_ERR_BG_LIGHT = CtlRGB(0.995, 0.917, 0.909)                                       // errori nel chiaro
+val CTL_ERR_INK_LIGHT = CtlRGB(0.593, 0.106, 0.092)
+val CTL_WARN_RED_LIGHT = CtlRGB(0.661, 0.139, 0.119)                                     // testo rosso tenue nel chiaro
+val CTL_WARN_BG get() = CTL_T(CtlRGB(0.24, 0.17, 0.02), CTL_WARN_LIGHT_BG)       // avviso ambra (avanzamento automatico, RCP manuale)
+val CTL_WARN_BG2 get() = CTL_T(CtlRGB(0.26, 0.19, 0.02), CTL_WARN_LIGHT_BG)      // esito della scarica
+val CTL_WARN_BAR get() = CTL_T(CtlRGB(0.20, 0.17, 0.03), CTL_WARN_LIGHT_BG)      // piè con modifiche in attesa
+val CTL_WARN_MSG get() = CTL_T(CtlRGB(0.16, 0.14, 0.03), CTL_WARN_LIGHT_BG)      // striscia dei messaggi: IN ATTESA
+val CTL_WARN_LINK get() = CTL_T(CtlRGB(0.22, 0.18, 0.03), CTL_WARN_LIGHT_BG)     // fascia del collegamento: ricollegamento
+val CTL_OBS_BG get() = CTL_T(CtlRGB(0.28, 0.19, 0.03), CTL_OBS_BG_LIGHT)         // fascia di sola osservazione
+val CTL_WARN_INK get() = CTL_T(CtlRGB(1.0, 0.9, 0.6), CTL_WARN_INK_LIGHT)        // testo sugli avvisi ambra
+val CTL_WARN_INK2 get() = CTL_T(CtlRGB(1.0, 0.88, 0.6), CTL_WARN_INK_LIGHT)
+val CTL_WARN_INK3 get() = CTL_T(CtlRGB(1.0, 0.9, 0.55), CTL_WARN_INK_LIGHT)      // IN ATTESA nella striscia dei messaggi
+val CTL_OBS_INK get() = CTL_T(CtlRGB(1.0, 0.85, 0.5), CTL_OBS_INK_LIGHT)         // testo della fascia di sola osservazione
+val CTL_INFO_BG2 get() = CTL_T(CtlRGB(0.03, 0.15, 0.28), CTL_INFO_BG_LIGHT)      // carte azzurre (12D trasmesso)
+val CTL_INFO_INK get() = CTL_T(CtlRGB(0.78, 0.90, 1.0), CTL_INFO_INK_LIGHT)
+val CTL_INFO_MSG get() = CTL_T(CtlRGB(0.62, 0.82, 1.0), CTL_INFO_INK_LIGHT)      // messaggio «i» nella striscia
+val CTL_ERR_BG get() = CTL_T(CtlRGB(0.30, 0.06, 0.05), CTL_ERR_BG_LIGHT)
+val CTL_ERR_INK get() = CTL_T(CtlRGB(1.0, 0.75, 0.72), CTL_ERR_INK_LIGHT)
+val CTL_WARN_RED get() = CTL_T(CtlRGB(1.0, 0.62, 0.58), CTL_WARN_RED_LIGHT)      // testo rosso tenue (ritmo d'arresto, ✕)
+val CTL_SELECTED get() = CTL_T(CTL_CARD2, CtlRGB(0.930, 0.956, 0.983))                 // tessera scelta: nel chiaro velo dell'accento al 7 %
+val CTL_TRACK get() = CTL_T(CtlRGB(0.130, 0.155, 0.195), CtlRGB(0.796, 0.822, 0.853))  // binario dei cursori (parte vuota)
+val CTL_LED_OK get() = CTL_T(CTL_GREEN, CtlRGB(0.222, 0.704, 0.342))                    // LED del metronomo: nel chiaro più luminosi (non sono testo)
+val CTL_LED_WARN get() = CTL_T(CTL_ORANGE, CtlRGB(0.910, 0.449, 0.112))
+val CTL_CARD_SHADOW = CtlRGB(0.120, 0.185, 0.257)                                         // ombra delle carte nella tinta dei neutri (solo chiaro)
+// miniature ECG: nel chiaro carta ECG rosata con reticolo rosso tenue e traccia inchiostro, come la carta vera
+val CTL_THUMB_BG get() = CTL_T(CtlRGB(0.03, 0.05, 0.06), CtlRGB(1.000, 0.969, 0.967))
+val CTL_THUMB_INK get() = CTL_T(CTL_GREEN, CtlRGB(0.114, 0.144, 0.179))
+fun CTL_THUMB_GRID(a: Double): UIColor = CTL_T(UIColor.colorWithWhite(1, a), UIColor.colorWithRed(0.85, 0.25, 0.25, a * 2.2))
+val CTL_THUMB_LABEL get() = CTL_T(UIColor.colorWithWhite(1, 0.55), CtlRGB(0.619, 0.173, 0.173))
+val CTL_SCREEN get() = CTL_T(CtlRGB(0.02, 0.03, 0.04), CtlRGB(0.105, 0.135, 0.169))     // schermo nei disegni dei layout (resta scuro: è un monitor)
+val CTL_SCREEN_IN get() = CTL_T(CtlRGB(0.16, 0.19, 0.23), CtlRGB(0.827, 0.847, 0.871))
+val CTL_SCROLL_IND get() = CTL_T(UIScrollViewIndicatorStyleWhite, UIScrollViewIndicatorStyleBlack)      // barre di scorrimento
+val CTL_VIDEO_BG: UIColor = UIColor.blackColor                                           // video della Sala: nero in tutti e due i temi
 // colori dei parametri = convenzioni dei monitor
 // ANDROID (affordance 22/11, cura visiva): IDENTICI al monitor dei discenti (MonitorViewController SL_GREEN, SL_RED, SL_CYAN,
-// SL_YELLOW, SL_TEMP, SL_NIBP) e alla web regia: lo stesso parametro ha lo stesso colore nelle tre schermate
-val CTL_HR = CtlRGB(0.20, 1.00, 0.35)
-val CTL_BP = CtlRGB(1.00, 0.23, 0.19)
-val CTL_NIBP = CtlRGB(0.94, 0.33, 0.48)
-val CTL_SPO2 = CtlRGB(0.20, 0.90, 1.00)
-val CTL_CO2 = CtlRGB(1.00, 0.88, 0.20)
-val CTL_TEMP = CtlRGB(0.80, 0.62, 1.00)
+// SL_YELLOW, SL_TEMP, SL_NIBP) e alla web regia: lo stesso parametro ha lo stesso colore nelle tre schermate.
+// ANDROID (tema chiaro 14/12): nel chiaro restano riconoscibili ma più scuri (L 51-53 %), per il contrasto su fondo chiaro
+val CTL_HR get() = CTL_T(CtlRGB(0.20, 1.00, 0.35), CtlRGB(0.090, 0.477, 0.251))
+val CTL_BP get() = CTL_T(CtlRGB(1.00, 0.23, 0.19), CtlRGB(0.693, 0.224, 0.244))
+val CTL_NIBP get() = CTL_T(CtlRGB(0.94, 0.33, 0.48), CtlRGB(0.654, 0.240, 0.410))
+val CTL_SPO2 get() = CTL_T(CtlRGB(0.20, 0.90, 1.00), CtlRGB(0.053, 0.452, 0.584))
+val CTL_CO2 get() = CTL_T(CtlRGB(1.00, 0.88, 0.20), CtlRGB(0.535, 0.397, 0.094))
+val CTL_TEMP get() = CTL_T(CtlRGB(0.80, 0.62, 1.00), CtlRGB(0.483, 0.299, 0.706))
+// colori sullo schermo del monitor nei disegni (resta scuro in tutti e due i temi: è un monitor)
+val CTL_SCR_HR = CtlRGB(0.20, 1.00, 0.35)
+val CTL_SCR_SPO2 = CtlRGB(0.20, 0.90, 1.00)
+val CTL_SCR_CO2 = CtlRGB(1.00, 0.88, 0.20)
+
+// ANDROID (tema chiaro 14/12): aiuti di colore dell'iPad (CtlUI.m)
+private fun ctlCR(a: UIColor, b: UIColor): Double { val x = CtlLuma(a); val y = CtlLuma(b); return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05) }
+/** c ad alfa a su bg, opaco */
+fun CtlOver(c: UIColor, a: Double, bg: UIColor): UIColor = CtlRGB(c.r * a + bg.r * (1 - a), c.g * a + bg.g * (1 - a), c.b * a + bg.b * (1 - a))
+/** colore al p (0-1) sul bianco, opaco (fondi tinti del tema chiaro): la tinta non cambia con il fondo che c'è sotto */
+fun CtlWash(c: UIColor, p: Double): UIColor = CtlRGB(1 - (1 - c.r) * p, 1 - (1 - c.g) * p, 1 - (1 - c.b) * p)
+/** l'inchiostro schiarito (fondo scuro) o scurito (fondo chiaro) fino al contrasto min */
+fun CtlReadable(ink: UIColor, bg: UIColor, min: Double): UIColor {
+    if (ctlCR(ink, bg) >= min) return ink
+    val to = if (CtlLuma(bg) < 0.18) UIColor.whiteColor else UIColor.blackColor
+    var t = 0.04
+    while (t <= 1.0) { val c = CtlOver(to, t, ink); if (ctlCR(c, bg) >= min) return c; t += 0.04 }
+    return to
+}
+/** ANDROID (tema chiaro 14/12): testo su un fondo pieno qualsiasi: scuro sui pieni chiari, bianco sui pieni scuri */
+fun CtlOnFill(fill: UIColor): UIColor = if (CtlLuma(fill) > 0.4) CTL_ON_LIGHT else UIColor.whiteColor
+/** ANDROID (tema chiaro 14/12): fondo tenue di uno stato (scuro: colore ad alfa a, come prima; chiaro: colore al p sul bianco, opaco) */
+fun CtlTintBg(c: UIColor, a: Double, p: Double = 0.12): UIColor = if (CtlLight) CtlWash(c, p) else c.colorWithAlphaComponent(a)
+/** ANDROID (tema chiaro 14/12): testo nel colore di uno stato su un suo fondo tenue (scuro: il colore com'è) */
+fun CtlTintInk(c: UIColor, p: Double = 0.12): UIColor = if (CtlLight) CtlReadable(c, CtlWash(c, p), 4.6) else c
 
 /** ANDROID (affordance 22/11): luminanza relativa (WCAG) di un colore pieno: sopra 0,4 il testo va scuro */
 fun CtlLuma(c: UIColor): Double {
@@ -97,6 +192,12 @@ class CtlDashBox(frame: CGRect, color: UIColor) : UIView(frame) {
 fun CtlPill(text: String, fill: UIColor): UILabel {
     val l = CtlLabel(CGRectZero, text, 10.0, true, if (CtlLuma(fill) > 0.4) CTL_ON_LIGHT else UIColor.whiteColor)
     l.backgroundColor = fill; l.textAlignment = NSTextAlignmentCenter; l.layer.cornerRadius = 4.0; l.clipsToBounds = true
+    // ANDROID (tema chiaro 14/12): badge a fondo tenue (colore al 14 % sul bianco, opaco) con testo saturo scuro e filo sottile
+    if (CtlLight) {
+        l.backgroundColor = CtlWash(fill, 0.14)
+        l.textColor = CtlReadable(CtlRGB(fill.r * 0.78, fill.g * 0.78, fill.b * 0.78), CtlWash(fill, 0.14), 4.6)
+        l.layer.borderWidth = 0.5; l.layer.borderColor = fill.colorWithAlphaComponent(0.45).CGColor
+    }
     l.userInteractionEnabled = false
     l.frame = CGRectMake(0, 0, ceil(UkText.size(text, l.font).width) + 10, 16)
     return l
@@ -117,6 +218,8 @@ var CtlFitLog = false      // diagnosi: scrive nel log come è stato adattato il
 fun CtlCard(frame: CGRect): UIView {
     val v = UIView(frame)
     v.backgroundColor = CTL_CARD; v.layer.cornerRadius = 12.0
+    // ANDROID (tema chiaro 14/12): livello 1: ombra quasi impercettibile nella tinta dei neutri, senza filo
+    if (CtlLight) { v.layer.shadowColor = CTL_CARD_SHADOW; v.layer.shadowOpacity = 0.10; v.layer.shadowRadius = 3.0; v.layer.shadowOffset = CGSizeMake(0, 1) }
     return v
 }
 fun CtlLabel(frame: CGRect, text: String?, size: Double, bold: Boolean, color: UIColor): UILabel {
@@ -167,7 +270,12 @@ fun CtlIcon(name: String, size: Double, color: UIColor): UIImage {
     g.setLineWidth(2 * u); g.setLineCap(kCGLineCapRound); g.setLineJoin(kCGLineJoinRound)
     fun PT(x: Number, y: Number) = CGPointMake(x.toDouble() * u, y.toDouble() * u)
     val p = UIBezierPath.bezierPath(); p.lineWidth = 2 * u; p.lineCapStyle = kCGLineCapRound; p.lineJoinStyle = kCGLineJoinRound
-    if (name == "pause") {
+    if (name == "move") {                  // 15/12: movimenti (paziente, ambulanza): doppia freccia con due onde
+        p.moveToPoint(PT(4, 9)); p.addLineToPoint(PT(20, 9)); p.moveToPoint(PT(7, 6)); p.addLineToPoint(PT(4, 9)); p.addLineToPoint(PT(7, 12))
+        p.moveToPoint(PT(17, 6)); p.addLineToPoint(PT(20, 9)); p.addLineToPoint(PT(17, 12)); p.stroke()
+        val w = UIBezierPath.bezierPath(); w.lineWidth = 1.8 * u; w.lineCapStyle = kCGLineCapRound; w.lineJoinStyle = kCGLineJoinRound
+        w.moveToPoint(PT(5, 18)); w.addLineToPoint(PT(8, 16)); w.addLineToPoint(PT(11, 19)); w.addLineToPoint(PT(14, 16)); w.addLineToPoint(PT(17, 19)); w.addLineToPoint(PT(19, 17.5)); w.stroke()
+    } else if (name == "pause") {
         UIBezierPath.bezierPathWithRoundedRect(CGRectMake(6 * u, 5 * u, 4 * u, 14 * u), 1.2 * u).fill()
         UIBezierPath.bezierPathWithRoundedRect(CGRectMake(14 * u, 5 * u, 4 * u, 14 * u), 1.2 * u).fill()
     } else if (name == "play" || name == "next") {
@@ -285,6 +393,10 @@ fun CtlIcon(name: String, size: Double, color: UIColor): UIImage {
 const val CtlButtonFilled = 0
 const val CtlButtonTinted = 1
 const val CtlButtonQuiet = 2
+// ANDROID (tema chiaro 14/12): Chosen = la SCELTA attuale fra più tasti (ritmo, Subito/Prepara, valori rapidi…): nello scuro è
+// identica a Filled, nel chiaro è «tinted» (fondo del colore al 13 %, testo e filo nel colore), come le scelte delle app di
+// sistema: i pieni restano solo per le azioni.
+const val CtlButtonChosen = 3
 
 // Pulsante con risposta al tocco (si abbassa di tono mentre è premuto) e tre stili.
 open class CtlButton(frame: CGRect) : UIButton(frame) {
@@ -329,8 +441,20 @@ open class CtlButton(frame: CGRect) : UIButton(frame) {
     private fun fire() { onTap?.invoke() }
     // ANDROID (affordance 22/11, CTL-09): su un fondo pieno chiaro (verde, giallo, arancione, ambra) il testo è scuro (13:1 invece
     // di 2:1 del bianco su verde); sui pieni scuri (blu, rosso) resta bianco
-    private fun inkColor(): UIColor = if (style == CtlButtonFilled) (if (CtlLuma(color ?: CTL_TINT) > 0.4) CTL_ON_LIGHT else UIColor.whiteColor)
-                                      else (if (style == CtlButtonTinted) color!! else CTL_INK)
+    // ANDROID (tema chiaro 14/12): nel chiaro come l'iPad: pieni solo per Filled; IN ATTESA pieno = ambra di sistema; testo dei
+    // tinti e delle scelte nel loro colore, scurito quanto basta per 4,6:1 sul fondo tinto. Nello scuro tutto come prima.
+    private fun paintsFilled() = style == CtlButtonFilled || (style == CtlButtonChosen && !CtlLight)
+    private fun fillColor(): UIColor { val c = color ?: CTL_TINT; return if (CtlLight && c == CTL_YELLOW) CTL_YELLOW_FILL else c }
+    private fun inkColor(): UIColor {
+        if (paintsFilled()) return if (CtlLuma(fillColor()) > 0.4) CTL_ON_LIGHT else UIColor.whiteColor
+        if (style == CtlButtonTinted || style == CtlButtonChosen) return if (CtlLight) CtlReadable(color!!, CtlWash(color!!, if (style == CtlButtonChosen) 0.13 else 0.12), 4.6) else color!!
+        return CTL_INK
+    }
+    /** ANDROID (tema chiaro 14/12): colore del testo per lo stile attuale (per chi ridipinge il titolo dopo setStyle) */
+    fun ink(): UIColor = inkColor()
+    /** ANDROID (tema chiaro 14/12): come setTitleColor(c, Normal), ma una scelta nel chiaro tiene il colore della scelta
+     *  (sull'iPad lo fa setTitleColor:forState: ridefinito; in `uk` non si può ridefinire) */
+    fun setTitleInk(c: UIColor) = setTitleColor(if (CtlLight && style == CtlButtonChosen) inkColor() else c, UIControlStateNormal)
 
     fun setStyle(style: Int, color: UIColor?) {
         val c = color ?: CTL_TINT
@@ -338,13 +462,16 @@ open class CtlButton(frame: CGRect) : UIButton(frame) {
         styled = true
         this.style = style; this.color = c
         when (style) {
-            CtlButtonFilled -> backgroundColor = c
-            CtlButtonTinted -> backgroundColor = c.colorWithAlphaComponent(0.18)
+            CtlButtonFilled -> backgroundColor = fillColor()
+            CtlButtonChosen -> backgroundColor = if (CtlLight) CtlWash(c, 0.13) else fillColor()
+            CtlButtonTinted -> backgroundColor = if (CtlLight) CtlWash(c, 0.12) else c.colorWithAlphaComponent(0.18)
             CtlButtonQuiet -> backgroundColor = CTL_CARD2
         }
         // ANDROID (affordance 22/11, cura visiva): superfici con un bordo di 1 punto a bassa opacità (rilievo sobrio, niente ombre)
         layer.borderWidth = 1.0
-        layer.borderColor = (when (style) { CtlButtonFilled -> UIColor.clearColor; CtlButtonTinted -> c.colorWithAlphaComponent(0.35); else -> UIColor.colorWithWhite(1, 0.08) }).CGColor
+        layer.borderColor = (when (style) { CtlButtonFilled, CtlButtonChosen -> UIColor.clearColor; CtlButtonTinted -> c.colorWithAlphaComponent(0.35); else -> CTL_HAIR(0.08) }).CGColor
+        // ANDROID (tema chiaro 14/12): niente bordi sui tasti (fondo grigio, tinto o pieno), solo la scelta ha il filo del suo colore
+        if (CtlLight) { layer.borderWidth = if (style == CtlButtonChosen) 1.5 else 0.0; layer.borderColor = if (style == CtlButtonChosen) c.colorWithAlphaComponent(0.7) else UIColor.clearColor }
         setTitleColor(inkColor(), UIControlStateNormal)
         setTitleColor(CTL_INK3, UIControlStateDisabled)
         icon?.let { setIcon(it, iconAbove) }       // l'icona segue il colore del testo
@@ -437,7 +564,7 @@ open class CtlButton(frame: CGRect) : UIButton(frame) {
         if (key == tagKey) return
         tagKey = key
         tagL?.removeFromSuperview(); tagL = null; tagIcon?.removeFromSuperview(); tagIcon = null
-        if (icon != null) { val iv = UIImageView(CGRectMake(6, 5, 12, 12)); iv.image = CtlIcon(icon, 12.0, if (style == CtlButtonFilled) inkColor() else (fill ?: CTL_INK2)); iv.userInteractionEnabled = false; addSubview(iv); tagIcon = iv }
+        if (icon != null) { val iv = UIImageView(CGRectMake(6, 5, 12, 12)); iv.image = CtlIcon(icon, 12.0, if (paintsFilled()) inkColor() else (fill ?: CTL_INK2)); iv.userInteractionEnabled = false; addSubview(iv); tagIcon = iv }
         if (text != null) { val l = CtlPill(text, fill ?: CTL_RED); addSubview(l); tagL = l }
         else if (icon != null) { val l = UILabel(CGRectZero); l.hidden = true; addSubview(l); tagL = l }
         setNeedsLayout(); layoutSubviews()
@@ -522,7 +649,7 @@ class CtlParamRow(frame: CGRect, title: String, unit: String, color: UIColor, mi
         val W = frame.width
         this.title = CtlLabel(CGRectMake(0, 0, W - 190, 24), title, 17.0, true, CTL_INK); addSubview(this.title)
         note = CtlLabel(CGRectMake(0, 26, W - 190, 18), "", 13.0, false, CTL_INK2); addSubview(note)
-        dash = CtlDashBox(CGRectMake(W - 214, -2, 214, 56), CTL_YELLOW); dash.hidden = true; addSubview(dash)
+        dash = CtlDashBox(CGRectMake(W - 214, -2, 214, 56), CTL_YELLOW_FILL); dash.hidden = true; addSubview(dash)
         valueLabel = CtlLabel(CGRectMake(W - 250, 0, 180, 50), "--", 46.0, true, color)
         valueLabel.font = CtlDigits(46.0, true); valueLabel.textAlignment = NSTextAlignmentRight
         valueLabel.adjustsFontSizeToFitWidth = true; valueLabel.minimumScaleFactor = 0.6
@@ -541,6 +668,7 @@ class CtlParamRow(frame: CGRect, title: String, unit: String, color: UIColor, mi
             for ((i, p) in pr.withIndex()) {
                 val b = CtlButton.buttonWithTitle(p.name + "\n" + (p.text ?: RulerNum(p.value, decimals)), CtlButtonQuiet, null, CGRectMake(i * (bw + 6), 54 + accessoryH, bw, 44), null)
                 b.titleLabel.font = UIFont.boldSystemFontOfSize(14); b.maxLines = 2
+                b.minFont = 11.0      // 15/12: «Tachi grave» non stava a 13 pt nei 6 tasti: il valore (160, 32) spariva dietro «…»
                 b.accessibilityIdentifier = "quick." + key + "." + RulerNum(p.value, decimals).replace(",", ".")
                 b.onTap = { presetTapped(p) }
                 addSubview(b); presetBtns.add(Pair(p, b))
@@ -605,11 +733,16 @@ class CtlParamRow(frame: CGRect, title: String, unit: String, color: UIColor, mi
             val lv = if (p.level >= 0) p.level else spec.zoneLevel(p.value)
             val zc = if (lv == 2) CTL_RED else if (lv == 1) CTL_AMBER else CTL_GREEN
             val on = abs(p.value - value) < step / 2
-            b.setStyle(if (on) CtlButtonFilled else CtlButtonQuiet, if (on) zc else null)
+            b.setStyle(if (on) CtlButtonChosen else CtlButtonQuiet, if (on) zc else null)
+            // ANDROID (tema chiaro 14/12): nel chiaro i non scelti sono tinti tenui (colore al 8 %, testo nel colore scurito), la
+            // scelta è «tinted» con il filo (CtlButtonChosen); nello scuro come prima
             if (!on) {
+                if (CtlLight) { b.backgroundColor = CtlWash(zc, 0.08); b.layer.borderWidth = 0.0; b.setTitleColor(CtlReadable(zc, CtlWash(zc, 0.08), 4.6), UIControlStateNormal) }
+                else {
                 b.backgroundColor = zc.colorWithAlphaComponent(0.10); b.layer.borderWidth = 1.0; b.layer.borderColor = zc.colorWithAlphaComponent(0.5).CGColor
                 b.setTitleColor(if (lv == 2) CtlRGB(1.0, 0.70, 0.67) else if (lv == 1) CtlRGB(1.0, 0.84, 0.58) else CtlRGB(0.66, 0.95, 0.74), UIControlStateNormal)
-            } else b.layer.borderWidth = 0.0
+                }
+            } else if (!CtlLight) b.layer.borderWidth = 0.0
             val t = (if (on) "● " else "") + p.name + "\n" + (p.text ?: RulerNum(p.value, dec))
             if (b.titleForState(UIControlStateNormal) != t) b.setTitle(t, UIControlStateNormal)
         }
